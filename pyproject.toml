@@ -9,7 +9,7 @@ description = "MuMu emulator adapter"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12,<3.13"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "licenses/ant-design-icons.txt"]
 authors = [{ name = "AUTO-MAS Team" }]
 keywords = ["auto-mas-plugin", "auto-mas-id:mumu_adapter"]
 dependencies = ["auto-mas-core>=5.9.0b1,<6"]
@@ -24,4 +24,4 @@ Issues = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MuMu-Adapter/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mumu_adapter = ["py.typed", "i18n/*.json"]
+mumu_adapter = ["py.typed", "i18n/*.json", "auto_mas_icon.png"]
