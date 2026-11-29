@@ -1088,6 +1088,16 @@ class MumuManager(DeviceBase):
 
         return self._get_default_adb_address(index)
 
+    async def overview_statuses(self) -> dict[str, DeviceStatus]:
+        """一次读取所有实例状态，预览不需要查询 ADB 地址。"""
+        data = self._decode_polluted_json(
+            await self.get_device_info("all"), self._has_device_entries
+        )
+        return {
+            str(item["index"]): self._get_status_from_data(item)
+            for item in self._extract_device_entries(data)
+        }
+
     async def getInfo(self, idx: str | None) -> dict[str, DeviceInfo]:
         data = await self.get_device_info(idx or "all")
 

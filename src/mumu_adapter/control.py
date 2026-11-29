@@ -26,12 +26,14 @@ from auto_mas_core.devices import (
     InstanceSettings,
 )
 from auto_mas_core.utils import file_lock, get_logger
+from PIL import Image
 
 from .applaunch import AdbReconnectReport, adb_output_kind, build_adb_runner
 from .backend import MuMu6Manager
 from .config import MuMuDevice, MuMuGame
 from .discovery import search_installations
 from .installation import InstallationConfig, InstallationInfo
+from .preview import capture_frame, renderer_sdk
 
 KEYS = {
     "width": "resolution_width.custom",
@@ -441,6 +443,20 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
                 f"MuMu 安装 APK 失败（returncode={code}, reason={adb_output_kind(code, output)}, "
                 f"{reconnect.detail()}）"
             )
+
+    async def overview_statuses(self) -> dict[str, DeviceStatus]:
+        backend = await self.backend()
+        return await backend.overview_statuses()
+
+    def supports_preview(self, uid: UUID) -> bool:
+        _, dll = renderer_sdk(Path(self.resolve_device(uid).manager_path))
+        return dll is not None
+
+    async def preview_frame(self, uid: UUID) -> Image.Image:
+        device = self.resolve_device(uid)
+        return await asyncio.to_thread(
+            capture_frame, Path(device.manager_path), int(device.native_index)
+        )
 
     async def device_info(self, uid: UUID) -> DeviceInfo:
         backend = await self.backend()
