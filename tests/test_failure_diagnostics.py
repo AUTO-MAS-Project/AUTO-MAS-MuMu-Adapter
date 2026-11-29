@@ -1,6 +1,7 @@
 """验证会进任务异常的 MuMu 脱敏诊断。"""
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -12,12 +13,12 @@ from mumu_adapter.backend import MuMu6Manager
 from mumu_adapter.installation import InstallationConfig, InstallationInfo
 
 
-def make_backend(tmp_path: Path) -> MuMu6Manager:
+def make_backend(tmp_path: Path, *, silent: bool = False) -> MuMu6Manager:
     manager = tmp_path / "MuMuManager.exe"
     manager.touch()
     config = InstallationConfig(InstallationInfo(Path=manager, Type="mumu"))
     policy = EmulatorRuntimePolicy(
-        silence_enabled=lambda: False,
+        silence_enabled=lambda: silent,
         block_ads_enabled=lambda: False,
         resource_path=tmp_path,
     )
@@ -116,6 +117,57 @@ def test_optional_window_hide_during_boot_preserves_probe_fallback(
         asyncio.run(backend.setVisible("1", False, require_known_status=False))
         == DeviceStatus.UNKNOWN
     )
+
+
+def test_startup_waits_for_online_after_window_hide_fails(tmp_path, monkeypatch):
+    backend = make_backend(tmp_path, silent=True)
+    launch_requested = False
+    hide_attempts = 0
+    android_status_after_hide = iter((False,))
+
+    async def run_process(program, *args, **kwargs):
+        nonlocal launch_requested, hide_attempts
+        if args[0] == "info":
+            android_started = hide_attempts > 0 and next(
+                android_status_after_hide, True
+            )
+            return ProcessResult(
+                json.dumps(
+                    {
+                        "index": "1",
+                        "name": "test",
+                        "is_process_started": launch_requested,
+                        "is_android_started": android_started,
+                        "adb_host_ip": "127.0.0.1",
+                        "adb_port": 5557,
+                    }
+                ),
+                "",
+                0,
+            )
+        if args[0] in ("setting", "sh"):
+            return ProcessResult("", "", 0)
+        if args == ("control", "-v", "1", "launch"):
+            launch_requested = True
+            return ProcessResult("", "", 0)
+        if args == ("control", "-v", "1", "hide_window"):
+            hide_attempts += 1
+            return ProcessResult("", "", 3221225477)
+        pytest.fail(f"意外的 MuMu 命令: {args}")
+
+    async def existing_manager_window():
+        return 1
+
+    async def no_audio_processes(idx):
+        return []
+
+    monkeypatch.setattr(ProcessRunner, "run_process", run_process)
+    monkeypatch.setattr(backend, "find_mumu_nx_window", existing_manager_window)
+    monkeypatch.setattr(backend, "_resolve_audio_pids", no_audio_processes)
+
+    info = asyncio.run(asyncio.wait_for(backend.open("1"), timeout=10))
+    assert info.status == DeviceStatus.ONLINE
+    assert hide_attempts == 1
 
 
 def test_outer_timeout_preserves_interrupt_stage(tmp_path, monkeypatch):

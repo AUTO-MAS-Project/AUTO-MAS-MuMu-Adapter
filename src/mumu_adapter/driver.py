@@ -628,15 +628,23 @@ class MumuManager(DeviceBase):
         )
         online_started_at = time.monotonic()
         deadline = time.monotonic() + self.config.Info.MaxWaitTime
+        startup_hide_failed = False
         while time.monotonic() < deadline:
             status = await self.getStatus(idx)
             if if_close_mumu_nx:
                 if_close_mumu_nx = not await self.close_mumu_nx_window()
             if (
-                self.runtime_policy.silence_enabled()
-                and status == DeviceStatus.STARTING
+                status == DeviceStatus.STARTING
+                and not startup_hide_failed
+                and self.runtime_policy.silence_enabled()
             ):
-                await self.setVisible(idx, False, require_known_status=False)
+                try:
+                    await self.setVisible(idx, False, require_known_status=False)
+                except MuMuCommandError as error:
+                    startup_hide_failed = True
+                    logger.warning(
+                        f"MuMu {idx} 启动时隐藏窗口失败，继续等待上线: {error}"
+                    )
             elif status == DeviceStatus.ONLINE:
                 logger.info(
                     f"模拟器已在线: {idx} - {package_name} - 用时: "
