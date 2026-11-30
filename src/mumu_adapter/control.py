@@ -136,11 +136,19 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
             for index, info in devices.items():
                 device = collection.get(index)
                 if device is None:
-                    uid = collection.add(
-                        self.device_type, payload={"info": {"index": index}}
+                    collection.add(
+                        self.device_type,
+                        payload={
+                            "info": {
+                                "index": index,
+                                "name": info.title,
+                                "status": info.status,
+                                "adb_address": info.adb_address,
+                            }
+                        },
                     )
                     await collection.commit()
-                    device = collection[uid]
+                    continue
                 device.info.name = info.title
                 device.info.status = info.status
                 device.info.adb_address = info.adb_address
@@ -399,9 +407,7 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
             backend = await self.backend()
             index = str(await backend.create_instance(name))
             await self._refresh()
-            return next(
-                d.uid for d in self.config.devices.values() if d.info.index == index
-            )
+            return self.config.devices[index].uid
 
     async def delete_instance(self, device_uid: UUID, *, ticket: LockTicket) -> None:
         self.check_subscription(device_uid, ticket)
