@@ -14,12 +14,11 @@ from pathlib import Path
 from typing import BinaryIO, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from auto_mas_core import LockTicket, config_manager
+from auto_mas_core import Config, LockTicket, config_manager
 from auto_mas_core.adapters.game import TRIGGER_TICKET, DeviceSubscribeError
 from auto_mas_core.devices import (
     DeviceInfo,
     DeviceRef,
-    DeviceStatus,
     EmulatorControl,
     EmulatorExpect,
     EmulatorRuntimePolicy,
@@ -106,9 +105,9 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
         if self._backend is None:
             self._backend = await self.build_backend(
                 EmulatorRuntimePolicy(
-                    silence_enabled=lambda: self.runtime.silent,
-                    block_ads_enabled=lambda: self.runtime.block_ad,
-                    resource_path=self.runtime.resource_path,
+                    silence_enabled=lambda: Config.setting.Function.IfSilence,
+                    block_ads_enabled=lambda: Config.setting.Function.IfBlockAd,
+                    resource_path=Config.resource_path,
                 )
             )
             # 版本探测在宿主本地运行，不占用调用方的分身进程或任务时限。
@@ -119,38 +118,28 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
 
     def device(self, uid: UUID) -> MuMuDevice:
         device = self.config.devices[uid]
-        if device.info.tombstone:
-            raise KeyError("所选模拟器实例已删除")
         return device
 
     async def _refresh(self) -> None:
         backend = await self.backend()
         devices = await backend.getInfo(None)
-        entry = self.config
-        existing = {
-            d.info.index: d for d in entry.devices.values() if not d.info.tombstone
-        }
-        next_slot = max((d.info.slot for d in entry.devices.values()), default=-1) + 1
-        for index, info in devices.items():
-            device = existing.get(str(index))
-            if device is None:
-                uid = uuid5(entry.uid, f"{index}:{next_slot}")
-                entry.devices.add(
-                    self.device_type,
-                    uid=uid,
-                    payload={"info": {"index": str(index), "slot": next_slot}},
-                )
-                await entry.devices.commit()
-                device = entry.devices[uid]
-                next_slot += 1
-            device.info.name = info.title
-            device.info.status = DeviceStatus(int(info.status))
-            device.info.adb_address = info.adb_address
-            await device.commit()
-        # 发现暂缺不删除条目，尤其不能丢掉残留备份与有效绑定。
-        for index, device in existing.items():
-            if index not in devices:
-                device.info.status = DeviceStatus.NOT_FOUND
+        async with config_manager.transaction():
+            collection = self.config.devices
+            for device in list(collection.values()):
+                if device.info.index not in devices:
+                    collection.remove(device.uid)
+            await collection.commit()
+            for index, info in devices.items():
+                device = collection.get(index)
+                if device is None:
+                    uid = collection.add(
+                        self.device_type, payload={"info": {"index": index}}
+                    )
+                    await collection.commit()
+                    device = collection[uid]
+                device.info.name = info.title
+                device.info.status = info.status
+                device.info.adb_address = info.adb_address
                 await device.commit()
 
     async def refresh(self) -> None:
@@ -317,7 +306,7 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
         *,
         ticket: LockTicket,
     ) -> None:
-        await self.set_block_ad(self.runtime.block_ad)
+        await self.set_block_ad(Config.setting.Function.IfBlockAd)
         await backend.open(self.device(uid).info.index, package or "")
 
     async def close(self, device_uid: UUID, *, ticket: LockTicket) -> None:
@@ -407,9 +396,7 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
             index = str(await backend.create_instance(name))
             await self._refresh()
             return next(
-                d.uid
-                for d in self.config.devices.values()
-                if d.info.index == index and not d.info.tombstone
+                d.uid for d in self.config.devices.values() if d.info.index == index
             )
 
     async def delete_instance(self, device_uid: UUID, *, ticket: LockTicket) -> None:
@@ -418,9 +405,8 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
             device = self.device(device_uid)
             backend = await self.backend()
             await backend.delete_instance(device.info.index)
-            device.info.tombstone = True
-            device.info.status = DeviceStatus.NOT_FOUND
-            await device.commit()
+            self.config.devices.remove(device_uid)
+            await self.config.devices.commit()
 
     async def install_app(
         self, device_uid: UUID, path: Path, *, ticket: LockTicket
@@ -530,7 +516,7 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
 
     async def sweep_backups(self) -> None:
         for device in list(self.config.devices.values()):
-            if device.session.backup and not device.info.tombstone:
+            if device.session.backup:
                 try:
                     await self._acquire_resource(device.uid)
                 except DeviceSubscribeError:
