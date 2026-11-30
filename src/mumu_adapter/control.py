@@ -15,7 +15,11 @@ from typing import BinaryIO, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from auto_mas_core import Config, LockTicket, config_manager
-from auto_mas_core.adapters.game import TRIGGER_TICKET, DeviceSubscribeError
+from auto_mas_core.adapters.game import (
+    TRIGGER_TICKET,
+    DeviceStatus,
+    DeviceSubscribeError,
+)
 from auto_mas_core.devices import (
     DeviceInfo,
     DeviceRef,
