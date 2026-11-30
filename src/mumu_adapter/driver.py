@@ -1103,10 +1103,24 @@ class MumuManager(DeviceBase):
 
         data_json = self._decode_polluted_json(data, self._has_device_entries)
 
+        if not isinstance(data_json, dict) or (
+            data_json
+            and not ("index" in data_json and "name" in data_json)
+            and any(
+                not isinstance(value, dict)
+                or "index" not in value
+                or "name" not in value
+                for value in data_json.values()
+            )
+        ):
+            raise ValueError("MuMu 实例列表不完整，不能用于设备同步")
+
         result: dict[str, DeviceInfo] = {}
 
         for value in self._extract_device_entries(data_json):
             index = str(value["index"])
+            if not index.isdecimal() or index in result:
+                raise ValueError("MuMu 实例列表包含无效或重复编号")
             name = str(value["name"])
             status = self._get_status_from_data(value)
             adb_address = await self._get_adb_address(value, index)

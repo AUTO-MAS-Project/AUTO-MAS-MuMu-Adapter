@@ -31,7 +31,7 @@
 ## 安装与发布
 
 发行包为 `auto-mas-mumu-adapter`，插件 ID 为 `mumu_adapter`。
-适用于 Python 3.12 和已接入游戏适配插件的 AUTO-MAS 宿主，要求 `auto-mas-core>=5.9.0b1,<5.10.0b2`。
+适用于 Python 3.12 和已接入游戏适配插件的 AUTO-MAS 宿主，要求 `auto-mas-core>=5.10.0b2,<6`。
 通过插件市场安装时由宿主提供 core，独立安装时需要提供兼容的 SDK wheel。
 
 首次发布前，在 [PyPI 账户的 Publishing 页面](https://pypi.org/manage/account/publishing/) 登记待定发布者。

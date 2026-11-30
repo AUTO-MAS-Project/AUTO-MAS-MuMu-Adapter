@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from auto_mas_core.devices import DeviceStatus, EmulatorRuntimePolicy
 from auto_mas_core.utils import ProcessResult, ProcessRunner
-
 from mumu_adapter import applaunch
 from mumu_adapter.backend import MuMu6Manager
 from mumu_adapter.installation import InstallationConfig, InstallationInfo
@@ -23,6 +22,18 @@ def make_backend(tmp_path: Path, *, silent: bool = False) -> MuMu6Manager:
         resource_path=tmp_path,
     )
     return MuMu6Manager(config, runtime_policy=policy)
+
+
+@pytest.mark.asyncio
+async def test_partial_instance_list_aborts_enumeration(tmp_path, monkeypatch):
+    backend = make_backend(tmp_path)
+
+    async def run_process(*args, **kwargs):
+        return ProcessResult('{"0":{"index":0,"name":"kept"},"1":{"index":1}}', "", 0)
+
+    monkeypatch.setattr(ProcessRunner, "run_process", run_process)
+    with pytest.raises(ValueError, match="不完整"):
+        await backend.getInfo(None)
 
 
 def test_settings_failure_reports_codes_without_payload(tmp_path, monkeypatch):
