@@ -9,7 +9,7 @@ description = "MuMu emulator adapter"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12,<3.13"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSE", "licenses/ant-design-icons.txt"]
+license-files = ["LICENSE", "licenses/icon-notices.txt"]
 authors = [{ name = "AUTO-MAS Team" }]
 keywords = ["auto-mas-plugin", "auto-mas-id:mumu_adapter"]
 dependencies = ["auto-mas-core>=5.10.0b2,<6", "pillow"]

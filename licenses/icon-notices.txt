@@ -1,0 +1,5 @@
+MuMu Player 12 图标取自官方 Windows 客户端的 MuMuNxMain.ico。标识属于网易及相关权利人。
+https://mumu.163.com/
+
+角标中的吉祥物取自 AUTO-MAS 的 frontend/public/AUTO-MAS.ico。
+https://github.com/AUTO-MAS-Project/AUTO-MAS/blob/dev/frontend/public/AUTO-MAS.ico
