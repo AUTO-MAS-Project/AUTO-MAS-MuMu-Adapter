@@ -82,3 +82,19 @@ jobs:
           path: dist/
       - name: 使用 Trusted Publishing 上传
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  mas-plugin-compliance:
+    name: MAS 插件合规检查
+    needs: build
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-reusable.yml@1892e6cc0e6c11607f0517e7bec0b655a830b26b
+    with:
+      wheel_artifact_name: python-distributions
+      # 固定到已验证的开发规则快照；发行门禁继续独立。
+      host_ref: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
+      candidate_origin: community
+      enforcement: shadow
+      verify_uv: "true"
+      release_mode: false
