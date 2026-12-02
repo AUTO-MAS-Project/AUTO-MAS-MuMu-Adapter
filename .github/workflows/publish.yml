@@ -89,12 +89,10 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-reusable.yml@1892e6cc0e6c11607f0517e7bec0b655a830b26b
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@793dc74b70c6f4cbe1f48af8c90f7b6086169100
     with:
       wheel_artifact_name: python-distributions
       # 固定到已验证的开发规则快照；发行门禁继续独立。
-      host_ref: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
-      candidate_origin: community
+      host_sha: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
       enforcement: shadow
-      verify_uv: "true"
       release_mode: false
