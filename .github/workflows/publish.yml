@@ -67,7 +67,7 @@ jobs:
           ref: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
           path: test-host
           persist-credentials: false
-      - uses: astral-sh/setup-uv@20cfd1bf945f437ade1205e4dbc17946fc9a30d
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
         if: github.event_name == 'pull_request'
         with:
           version: "0.12.3"
