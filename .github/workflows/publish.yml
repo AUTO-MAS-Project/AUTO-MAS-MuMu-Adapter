@@ -59,6 +59,28 @@ jobs:
           if missing := required - files:
               raise SystemExit(f"wheel 缺少插件文件：{sorted(missing)}")
           PY
+      - name: 检出测试用宿主
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: AUTO-MAS-Project/AUTO-MAS
+          ref: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
+          path: test-host
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        if: github.event_name == 'pull_request'
+        with:
+          version: "0.12.3"
+          enable-cache: true
+          cache-dependency-glob: test-host/uv.lock
+      - name: 检查构建后的适配器能恢复 ADB 连接并报告启动故障
+        if: github.event_name == 'pull_request'
+        env:
+          PYTHONPATH: test-host/plugins/auto_mas_core/src:test-host
+        run: |
+          uv sync --project test-host --locked --group dev
+          uv pip install --python test-host/.venv/bin/python --no-deps dist/*.whl
+          test-host/.venv/bin/python -m pytest -q tests/test_applaunch.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-distributions
