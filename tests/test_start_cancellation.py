@@ -14,25 +14,33 @@ from mumu_adapter.installation import InstallationConfig, InstallationInfo
 
 
 @pytest.mark.asyncio
-async def test_cancel_start_during_device_info_releases_game(tmp_path, monkeypatch):
+@pytest.mark.parametrize("blocked_command", ["info", "setting"])
+async def test_cancel_start_waits_only_for_settings_write(
+    tmp_path, monkeypatch, blocked_command
+):
     manager = tmp_path / "MuMuManager.exe"
     manager.touch()
-    query_started = asyncio.Event()
-    query_released = asyncio.Event()
-    query_finished = asyncio.Event()
+    command_started = asyncio.Event()
+    command_released = asyncio.Event()
+    command_finished = asyncio.Event()
 
     async def run_process(program, *args, **kwargs):
         if args == ("version",):
             return ProcessResult('{"version":"6.8.8.0"}', "", 0)
-        assert args == ("info", "-v", "2")
-        query_started.set()
+        if blocked_command == "setting" and args == ("info", "-v", "2"):
+            return ProcessResult(
+                '{"index":2,"name":"MuMu","is_process_started":false}', "", 0
+            )
+        if blocked_command == "setting":
+            assert args == ("setting", "-v", "2", "-k", "app_keptlive", "-val", "false")
+        else:
+            assert args == ("info", "-v", "2")
+        command_started.set()
         try:
-            await query_released.wait()
+            await command_released.wait()
         finally:
-            query_finished.set()
-        return ProcessResult(
-            '{"index":2,"name":"MuMu","is_android_started":true}', "", 0
-        )
+            command_finished.set()
+        return ProcessResult("", "", 0)
 
     async def build_backend(self, policy):
         config = InstallationConfig(InstallationInfo(Path=manager, Type="mumu"))
@@ -56,20 +64,28 @@ async def test_cancel_start_during_device_info_releases_game(tmp_path, monkeypat
         uid = dispatcher.submit_trigger(
             device, group="action", field="open", value=True
         )
-        await asyncio.wait_for(query_started.wait(), timeout=2)
+        await asyncio.wait_for(command_started.wait(), timeout=2)
         assert game.actions_busy
         assert (
             dispatcher.submit_trigger(device, group="action", field="open", value=False)
             == uid
         )
 
-        assert await background.get_group("config-triggers").drain(0.5)
-        assert query_finished.is_set()
+        group = background.get_group("config-triggers")
+        if blocked_command == "setting":
+            assert not await group.drain(0.05)
+            assert not command_finished.is_set()
+            assert game.actions_busy
+            assert dispatcher.trigger_result(uid).state == "cancelling"
+            command_released.set()
+
+        assert await group.drain(0.5)
+        assert command_finished.is_set()
         assert dispatcher.trigger_result(uid).state == "cancelled"
         assert device.action.open is None
         assert not game.actions_busy
     finally:
-        query_released.set()
+        command_released.set()
         await dispatcher.shutdown_triggers()
         await background.shutdown(timeout=2)
         await control.teardown()
