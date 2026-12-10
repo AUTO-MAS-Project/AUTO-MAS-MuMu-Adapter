@@ -4,6 +4,8 @@ import asyncio
 import json
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 from app.utils.common.process import runner as process_runner
@@ -31,13 +33,21 @@ def make_backend(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("root_shell_stalls", [False, True])
-async def test_open_proceeds_when_ad_command_process_creation_stalls(
-    tmp_path, monkeypatch, root_shell_stalls
+@pytest.mark.parametrize(
+    "root_shell_state", ["normal", "creating", "running", "late_handle"]
+)
+async def test_open_proceeds_after_ad_command_timeout_with_scoped_cleanup(
+    tmp_path, monkeypatch, root_shell_state
 ):
     backend = make_backend(tmp_path, block_ads=True)
     run_process = ProcessRunner.run_process
     started_commands = []
+
+    async def stalled_communication():
+        await asyncio.Future()
+
+    shell_process = SimpleNamespace(communicate=stalled_communication)
+    stop_process = AsyncMock()
 
     async def run_with_online_device(program, *args, **kwargs):
         if args == ("info", "-v", "1"):
@@ -47,7 +57,7 @@ async def test_open_proceeds_when_ad_command_process_creation_stalls(
                 "",
                 0,
             )
-        if args[:1] == ("sh",) and not root_shell_stalls:
+        if args[:1] == ("sh",) and root_shell_state == "normal":
             return ProcessResult(
                 "new state: disabled\n" * len(MUMU_MODE_COMPONENTS), "", 0
             )
@@ -62,20 +72,32 @@ async def test_open_proceeds_when_ad_command_process_creation_stalls(
         elif args[0] == "adb":
             started_commands.append(args[-1])
         else:
-            started_commands.append(args[0])
+            assert args[0] == "sh"
+            started_commands.append("sh")
+            if root_shell_state == "running":
+                return shell_process
+            # 模拟创建晚于截止时间才返回，可能拿到句柄，也可能失败。
+            await asyncio.sleep(0.15)
+            if root_shell_state == "late_handle":
+                return shell_process
+            raise OSError("root shell process was not created")
         await asyncio.Future()
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_with_online_device)
     monkeypatch.setattr(process_runner, "create_subprocess", stalled_creation)
+    monkeypatch.setattr(process_runner, "stop_process", stop_process)
 
     info = await asyncio.wait_for(backend.open("1"), timeout=1)
 
     assert info.status == DeviceStatus.ONLINE
-    assert started_commands == [
-        "deny",
-        "com.mumu.store",
-        *(["sh", "taskkill"] if root_shell_stalls else ["app.lawnchair"]),
-    ]
+    last_command = "app.lawnchair" if root_shell_state == "normal" else "sh"
+    assert started_commands == ["deny", "com.mumu.store", last_command]
+    if root_shell_state in {"running", "late_handle"}:
+        stop_process.assert_awaited_once_with(
+            shell_process, kill_tree=True, deadline=ANY
+        )
+    else:
+        stop_process.assert_not_awaited()
 
 
 @pytest.mark.asyncio

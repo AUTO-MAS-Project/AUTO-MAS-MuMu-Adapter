@@ -62,7 +62,6 @@ from .driver import MumuManager
 from .installation import InstallationConfig as EmulatorConfig
 from .master_mode import (
     MUMU_LAUNCHER_PACKAGE,
-    MUMU_SH_HELPER_IMAGE,
     MUMU_SH_TIMEOUT,
     is_master_mode_enabled,
     mumu_component_applied,
@@ -73,7 +72,7 @@ from .stability import MUMU_ITEMS, evaluate, safe_writes
 
 logger = get_logger("Emulator2 MuMu管理")
 
-MUMU_AD_CLEANUP_TIMEOUT = 10.0
+MUMU_LAUNCHER_RESTART_TIMEOUT = 10.0
 
 #: ``MuMuManager info`` 里值得带给用户的启动诊断字段，按这个顺序展示。
 _LAUNCH_DIAGNOSIS_FIELDS = (
@@ -280,9 +279,8 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
     async def _root_shell(self, idx: str, command: str) -> str | None:
         """``MuMuManager sh -v N -c``：uid=0 的 root 通道，不需要打开 ``root_permission``。
 
-        它底层的 ``NemuShell.exe`` 连不上实例的命名管道会**无限重试**，所以带短超时；超时后
-        ``ProcessRunner`` 只杀得掉 ``MuMuManager.exe`` 本身，孤儿 ``NemuShell.exe`` 得另外清，
-        不然它会一直占着 CPU 重试。失败返回 ``None``。
+        底层 ``NemuShell.exe`` 连不上实例的命名管道会无限重试。
+        超时由宿主按本次命令的进程树收尾，失败返回 ``None``。
         """
         try:
             result = await ProcessRunner.run_process(
@@ -296,13 +294,12 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
                 deadline=time.monotonic() + MUMU_SH_TIMEOUT,
                 if_merge_std=True,
                 breakaway=True,
+                kill_tree_on_cancel=True,
             )
         except asyncio.TimeoutError:
             logger.warning(
-                f"MuMu 实例 {idx} 的 root shell 超过 {MUMU_SH_TIMEOUT:.0f} 秒没有返回，"
-                f"清理残留的 {MUMU_SH_HELPER_IMAGE}"
+                f"MuMu 实例 {idx} 的 root shell 超过 {MUMU_SH_TIMEOUT:.0f} 秒没有返回"
             )
-            await self._kill_sh_helpers()
             return None
         except Exception as e:  # noqa: BLE001 - 见 docstring
             logger.warning(f"MuMu 实例 {idx} 的 root shell 执行失败: {e}")
@@ -313,21 +310,6 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
             )
             return None
         return str(result.stdout or "")
-
-    async def _kill_sh_helpers(self) -> None:
-        """清掉超时后留下的 ``NemuShell.exe``。"""
-        try:
-            await ProcessRunner.run_process(
-                "taskkill",
-                "/F",
-                "/IM",
-                MUMU_SH_HELPER_IMAGE,
-                timeout=MUMU_AD_CLEANUP_TIMEOUT,
-                deadline=time.monotonic() + MUMU_AD_CLEANUP_TIMEOUT,
-                if_merge_std=True,
-            )
-        except Exception as e:  # noqa: BLE001 - 清不掉只记一笔
-            logger.warning(f"清理 {MUMU_SH_HELPER_IMAGE} 失败: {e}")
 
     async def _restart_launcher(self, idx: str) -> None:
         """重启安卓桌面，让已禁用的 widget 从桌面上消失。前台应用不受影响。"""
@@ -341,8 +323,8 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
                 "am",
                 "force-stop",
                 MUMU_LAUNCHER_PACKAGE,
-                timeout=MUMU_AD_CLEANUP_TIMEOUT,
-                deadline=time.monotonic() + MUMU_AD_CLEANUP_TIMEOUT,
+                timeout=MUMU_LAUNCHER_RESTART_TIMEOUT,
+                deadline=time.monotonic() + MUMU_LAUNCHER_RESTART_TIMEOUT,
                 if_merge_std=True,
                 breakaway=True,
             )
