@@ -43,6 +43,7 @@ MuMu 这边有三个实测出来的坑，都在本模块里兜住：
 
 import asyncio
 import json
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -71,6 +72,8 @@ from .settings import detect_conflicts, validate_changes
 from .stability import MUMU_ITEMS, evaluate, safe_writes
 
 logger = get_logger("Emulator2 MuMu管理")
+
+MUMU_AD_CLEANUP_TIMEOUT = 10.0
 
 #: ``MuMuManager info`` 里值得带给用户的启动诊断字段，按这个顺序展示。
 _LAUNCH_DIAGNOSIS_FIELDS = (
@@ -290,6 +293,7 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
                 "-c",
                 command,
                 timeout=MUMU_SH_TIMEOUT,
+                deadline=time.monotonic() + MUMU_SH_TIMEOUT,
                 if_merge_std=True,
                 breakaway=True,
             )
@@ -318,7 +322,8 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
                 "/F",
                 "/IM",
                 MUMU_SH_HELPER_IMAGE,
-                timeout=10,
+                timeout=MUMU_AD_CLEANUP_TIMEOUT,
+                deadline=time.monotonic() + MUMU_AD_CLEANUP_TIMEOUT,
                 if_merge_std=True,
             )
         except Exception as e:  # noqa: BLE001 - 清不掉只记一笔
@@ -336,7 +341,8 @@ class MuMu6Manager(AppLaunchMixin, MumuManager):
                 "am",
                 "force-stop",
                 MUMU_LAUNCHER_PACKAGE,
-                timeout=10,
+                timeout=MUMU_AD_CLEANUP_TIMEOUT,
+                deadline=time.monotonic() + MUMU_AD_CLEANUP_TIMEOUT,
                 if_merge_std=True,
                 breakaway=True,
             )

@@ -2,26 +2,80 @@
 
 import asyncio
 import json
+import time
 from pathlib import Path
 
 import pytest
+from app.utils.common.process import runner as process_runner
 from auto_mas_core.devices import DeviceStatus, EmulatorRuntimePolicy
 from auto_mas_core.utils import ProcessResult, ProcessRunner
+
 from mumu_adapter import applaunch
 from mumu_adapter.backend import MuMu6Manager
 from mumu_adapter.installation import InstallationConfig, InstallationInfo
+from mumu_adapter.master_mode import MUMU_MODE_COMPONENTS
 
 
-def make_backend(tmp_path: Path, *, silent: bool = False) -> MuMu6Manager:
+def make_backend(
+    tmp_path: Path, *, silent: bool = False, block_ads: bool = False
+) -> MuMu6Manager:
     manager = tmp_path / "MuMuManager.exe"
     manager.touch()
     config = InstallationConfig(InstallationInfo(Path=manager, Type="mumu"))
     policy = EmulatorRuntimePolicy(
         silence_enabled=lambda: silent,
-        block_ads_enabled=lambda: False,
+        block_ads_enabled=lambda: block_ads,
         resource_path=tmp_path,
     )
     return MuMu6Manager(config, runtime_policy=policy)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("root_shell_stalls", [False, True])
+async def test_open_proceeds_when_ad_command_process_creation_stalls(
+    tmp_path, monkeypatch, root_shell_stalls
+):
+    backend = make_backend(tmp_path, block_ads=True)
+    run_process = ProcessRunner.run_process
+    started_commands = []
+
+    async def run_with_online_device(program, *args, **kwargs):
+        if args == ("info", "-v", "1"):
+            return ProcessResult(
+                '{"index":"1","name":"test","is_android_started":true,'
+                '"adb_host_ip":"127.0.0.1","adb_port":5557}',
+                "",
+                0,
+            )
+        if args[:1] == ("sh",) and not root_shell_stalls:
+            return ProcessResult(
+                "new state: disabled\n" * len(MUMU_MODE_COMPONENTS), "", 0
+            )
+        # 只缩短已有的截止时间。未设置时仍会复现创建进程一直不返回。
+        if kwargs.get("deadline") is not None:
+            kwargs["deadline"] = time.monotonic() + 0.05
+        return await run_process(program, *args, **kwargs)
+
+    async def stalled_creation(program, *args, **_kwargs):
+        if program == "taskkill":
+            started_commands.append("taskkill")
+        elif args[0] == "adb":
+            started_commands.append(args[-1])
+        else:
+            started_commands.append(args[0])
+        await asyncio.Future()
+
+    monkeypatch.setattr(ProcessRunner, "run_process", run_with_online_device)
+    monkeypatch.setattr(process_runner, "create_subprocess", stalled_creation)
+
+    info = await asyncio.wait_for(backend.open("1"), timeout=1)
+
+    assert info.status == DeviceStatus.ONLINE
+    assert started_commands == [
+        "deny",
+        "com.mumu.store",
+        *(["sh", "taskkill"] if root_shell_stalls else ["app.lawnchair"]),
+    ]
 
 
 @pytest.mark.asyncio
