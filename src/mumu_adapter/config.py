@@ -1,11 +1,14 @@
 """MuMu 模拟器适配配置。"""
 
-from auto_mas_core import DualKeyCollection, collection
+from auto_mas_core import DualKeyCollection, collection, trigger_field
 from auto_mas_core.devices import ManagedEmulatorDevice, ManagedEmulatorEntry
 
 
 class MuMuDevice(ManagedEmulatorDevice):
-    pass
+    @trigger_field("action.open")
+    async def on_open(self) -> None:
+        """允许取消等待 MuMu 启动，沿用控制器的进程清理与解锁。"""
+        await super().on_open()
 
 
 class MuMuGame(ManagedEmulatorEntry):
