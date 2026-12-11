@@ -39,7 +39,7 @@ async def _watch_and_mute(record: AudioMuteRecord) -> None:
     被取消时先让进行中的一轮把结果落进记录再退出，保证这一轮刚静音上的会话不漏还原。
     """
     try:
-        from app.utils import audio
+        from auto_mas_core.host.utils import audio
     except ImportError:
         logger.warning("音频静音组件不可用（缺少 pycaw），跳过静音")
         return
@@ -122,7 +122,7 @@ async def restore_audio_before_close(
     if not record.states:
         return
     try:
-        from app.utils import audio
+        from auto_mas_core.host.utils import audio
     except ImportError:
         logger.warning("音频静音组件不可用（缺少 pycaw），跳过还原")
         return
