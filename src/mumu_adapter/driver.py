@@ -52,6 +52,7 @@ MUMU_FORCE_KILL_WAIT_SECONDS = 10
 MUMU_CLOSE_SETTLE_SECONDS = 2
 MUMU_STORE_PACKAGE = "com.mumu.store"
 MUMU_STORE_OVERLAY_APP_OP = "SYSTEM_ALERT_WINDOW"
+MUMU_STORE_ADB_TIMEOUT = 10.0
 # MuMu 6.8.8 主进程连不上时 control launch 的返回码
 MUMU_MAINNX_ERRCODE = -503
 # 见到 -503 且安装目录带低完整性标签时附在异常里的修复办法。标签来自旧版安装器，
@@ -505,7 +506,8 @@ class MumuManager(DeviceBase):
                 MUMU_STORE_PACKAGE,
                 MUMU_STORE_OVERLAY_APP_OP,
                 "deny",
-                timeout=10,
+                timeout=MUMU_STORE_ADB_TIMEOUT,
+                deadline=time.monotonic() + MUMU_STORE_ADB_TIMEOUT,
                 if_merge_std=True,
                 breakaway=True,
             )
@@ -529,7 +531,8 @@ class MumuManager(DeviceBase):
                 "am",
                 "force-stop",
                 MUMU_STORE_PACKAGE,
-                timeout=10,
+                timeout=MUMU_STORE_ADB_TIMEOUT,
+                deadline=time.monotonic() + MUMU_STORE_ADB_TIMEOUT,
                 if_merge_std=True,
                 breakaway=True,
             )
