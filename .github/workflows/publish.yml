@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: AUTO-MAS-Project/AUTO-MAS
-          ref: e1c5d21af21e1b1a183a47beda6f652f3d9dc5e0
+          ref: e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
           path: test-host
           persist-credentials: false
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
@@ -89,7 +89,7 @@ jobs:
 
   publish:
     name: 发布到 PyPI
-    needs: [build, mas-plugin-compliance]
+    needs: [build, mas-plugin-compliance-release]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
@@ -106,16 +106,30 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   mas-plugin-compliance:
-    name: MAS 插件合规检查
+    name: MAS 插件合规检查（PR 观察）
     needs: build
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@e1c5d21af21e1b1a183a47beda6f652f3d9dc5e0
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
     with:
       wheel_artifact_name: python-distributions
       expected_wheels: 1
-      # 固定到已验证的宿主规则快照；市场维护方发布前仍按实际 wheel 独立复跑签发。
-      host_sha: e1c5d21af21e1b1a183a47beda6f652f3d9dc5e0
+      # 普通 PR 保持 shadow 观察档；与发版前门禁分开控制。
+      host_sha: e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
+      enforcement: shadow
+      release_mode: false
+
+  mas-plugin-compliance-release:
+    name: MAS 插件合规检查（发版门禁）
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
+    with:
+      wheel_artifact_name: python-distributions
+      expected_wheels: 1
+      host_sha: e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
       enforcement: enforce-new
       release_mode: false

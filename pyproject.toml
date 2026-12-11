@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auto-mas-mumu-adapter"
-version = "0.2.0"
+version = "0.2.1.dev1"
 description = "MuMu emulator adapter"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12,<3.13"
@@ -12,7 +12,7 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "licenses/icon-notices.txt"]
 authors = [{ name = "AUTO-MAS Team" }]
 keywords = ["auto-mas-plugin", "auto-mas-id:mumu_adapter"]
-dependencies = ["auto-mas-core>=5.10.0b2.dev0,<6", "pillow"]
+dependencies = ["auto-mas-core==5.10.0b2.dev2", "pillow"]
 
 [project.urls]
 Homepage = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MuMu-Adapter"
