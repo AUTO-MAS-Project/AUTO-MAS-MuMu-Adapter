@@ -64,13 +64,13 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: AUTO-MAS-Project/AUTO-MAS
-          ref: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
+          ref: e1c5d21af21e1b1a183a47beda6f652f3d9dc5e0
           path: test-host
           persist-credentials: false
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
         if: github.event_name == 'pull_request'
         with:
-          version: "0.12.3"
+          version: "0.13.13"
           enable-cache: true
           cache-dependency-glob: test-host/uv.lock
       - name: 检查构建后的适配器能恢复 ADB 连接并报告启动故障
@@ -89,7 +89,7 @@ jobs:
 
   publish:
     name: 发布到 PyPI
-    needs: build
+    needs: [build, mas-plugin-compliance]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
@@ -108,13 +108,14 @@ jobs:
   mas-plugin-compliance:
     name: MAS 插件合规检查
     needs: build
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
-    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@793dc74b70c6f4cbe1f48af8c90f7b6086169100
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@e1c5d21af21e1b1a183a47beda6f652f3d9dc5e0
     with:
       wheel_artifact_name: python-distributions
-      # 固定到已验证的开发规则快照；发行门禁继续独立。
-      host_sha: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
-      enforcement: shadow
+      expected_wheels: 1
+      # 固定到已验证的宿主规则快照；市场维护方发布前仍按实际 wheel 独立复跑签发。
+      host_sha: e1c5d21af21e1b1a183a47beda6f652f3d9dc5e0
+      enforcement: enforce-new
       release_mode: false
