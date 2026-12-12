@@ -23,20 +23,21 @@ from auto_mas_core.adapters.game import (
 from auto_mas_core.devices import (
     DeviceInfo,
     DeviceRef,
-    EmulatorControl,
     EmulatorExpect,
     EmulatorRuntimePolicy,
     InstanceSettings,
+    ManagedEmulatorControl,
 )
 from auto_mas_core.utils import file_lock, get_logger
 from PIL import Image
 
 from .applaunch import AdbReconnectReport, adb_output_kind, build_adb_runner
 from .backend import MuMu6Manager
-from .config import MuMuDevice, MuMuGame
+from .config import GAME_TYPE_KEY, MuMuDevice, MuMuGame
 from .discovery import search_installations
 from .installation import InstallationConfig, InstallationInfo
 from .preview import capture_frame, renderer_sdk
+from .process import restore_audio_before_close
 
 KEYS = {
     "width": "resolution_width.custom",
@@ -54,28 +55,8 @@ logger = get_logger("MuMu 模拟器适配")
 RestorePhase = Literal["startup", "before-task", "after-task"]
 
 
-class Control(EmulatorControl[MuMuGame, MuMuDevice]):
-    kind = "mumu"
-
+class Control(ManagedEmulatorControl[MuMuGame, MuMuDevice]):
     device_type = MuMuDevice
-
-    capabilities = (
-        "open",
-        "close",
-        "show",
-        "hide",
-        "minimize",
-        "maximize",
-        "create_instance",
-        "delete_instance",
-        "install_app",
-        "open_store",
-        "settings",
-        "stable_mode",
-    )
-
-    def recovery_pending(self, uid: UUID) -> bool:
-        return bool(self.config.devices[uid].session.backup)
 
     def __init__(self, config: MuMuGame | None = None) -> None:
         super().__init__(config=config)
@@ -163,9 +144,7 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
         path = self.config.info.path
         if path is None:
             raise ValueError("尚未配置模拟器管理程序")
-        identity = (
-            f"{self.kind}:{os.path.normcase(str(path.resolve()))}:{device.info.index}"
-        )
+        identity = f"{GAME_TYPE_KEY}:{os.path.normcase(str(path.resolve()))}:{device.info.index}"
         key = hashlib.sha256(identity.encode()).hexdigest()
         directory = Path(tempfile.gettempdir()) / "AUTO-MAS" / "device-locks"
         directory.mkdir(parents=True, exist_ok=True)
@@ -462,8 +441,14 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
 
     def resolve_device(self, uid: UUID) -> DeviceRef:
         return DeviceRef(
-            self.kind, str(self.config.info.path), self.device(uid).info.index
+            GAME_TYPE_KEY, str(self.config.info.path), self.device(uid).info.index
         )
+
+    def installation_root(self, uid: UUID) -> Path:
+        path = self.config.info.path
+        if path is None:
+            raise ValueError("尚未配置模拟器安装路径")
+        return path.parent
 
     def get_adb_path(self) -> Path | None:
         return self._backend.get_adb_path() if self._backend is not None else None
@@ -536,22 +521,18 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
                 except Exception as error:
                     logger.warning(f"启动恢复失败，留待下次尝试：{error}")
 
-    async def startup(self) -> None:
+    async def restore_resources(self) -> None:
         await self.sweep_backups()
 
-    async def teardown(self):
+    async def close_resources(self):
         if self._version_probe is not None:
             self._version_probe.cancel()
             await asyncio.gather(self._version_probe, return_exceptions=True)
         if self._backend is not None:
-            tasks = [
-                r.task
-                for r in self._backend._audio_mute_states.values()
-                if r.task is not None
-            ]
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            for index in tuple(self._backend._audio_mute_states):
+                await restore_audio_before_close(
+                    self._backend._audio_mute_states, index
+                )
 
     async def set_block_ad(self, enabled):
         from .master_mode import apply_host_mode
