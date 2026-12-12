@@ -22,4 +22,9 @@ async def rebuild_on_configuration_change(sender, event):
         in {"force_kill_before_launch", "force_kill_on_close", "max_wait_time", "path"}
         and event.value != event.old_value
     ):
-        await sender._control.rebuild()
+        from auto_mas_core.host.core import GameManager
+
+        await GameManager.rebuild_control(sender)
+
+
+GAME_TYPE_KEY = "mumu"
