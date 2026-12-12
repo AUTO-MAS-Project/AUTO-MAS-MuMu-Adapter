@@ -28,7 +28,7 @@ from auto_mas_core.devices import (
     DeviceStatus,
     EmulatorRuntimePolicy,
 )
-from auto_mas_core.services import run_in_worker
+from auto_mas_core.services import run_in_worker, wait_until_settled
 from auto_mas_core.utils import IS_WINDOWS, ProcessResult, ProcessRunner, get_logger
 from auto_mas_core.utils import integrity as platform_integrity
 from auto_mas_core.utils import window as platform_window
@@ -68,6 +68,8 @@ MUMU_FOREGROUND_QUERY_TIMEOUT = 5.0
 # 原有两轮各 6 次、间隔 1 秒；正常查询两轮约 13 秒。30 秒给补启动和偶发慢查询
 # 留余量，同时限制持续挂起的总等待；不包含应用状态查询、首次启动和开机等待。
 MUMU_FOREGROUND_BUDGET = 30.0
+# 设置写命令独立限时，取消时最多等待本次写入及进程清理。
+MUMU_SETTINGS_WRITE_TIMEOUT = 30
 
 
 @dataclass(frozen=True)
@@ -155,16 +157,25 @@ class MumuManager(DeviceBase):
     async def _run_cli(
         self, stage: str, *args: str, breakaway: bool = False, context: str = ""
     ) -> ProcessResult:
+        writes_settings = args[:1] == ("setting",) and ("-val" in args or "-p" in args)
         timeout = self.config.Info.MaxWaitTime
+        if writes_settings:
+            timeout = min(timeout, MUMU_SETTINGS_WRITE_TIMEOUT)
         started_at = time.monotonic()
         try:
-            result = await ProcessRunner.run_process(
+            command = ProcessRunner.run_process(
                 self.emulator_path,
                 *args,
                 timeout=timeout,
+                deadline=started_at + timeout if writes_settings else None,
                 if_merge_std=True,
                 breakaway=breakaway,
             )
+            if writes_settings:
+                # 保活、稳定模式、配置守卫和恢复共用此入口，写入结束前保留调用方的锁。
+                result = await wait_until_settled(asyncio.create_task(command))
+            else:
+                result = await command
         except asyncio.CancelledError as error:
             # 宿主 wait_for 超时会把这次取消作为 TimeoutError 的原因。
             if not error.args:

@@ -28,6 +28,7 @@ from auto_mas_core.devices import (
     EmulatorRuntimePolicy,
     InstanceSettings,
 )
+from auto_mas_core.services import run_in_worker
 from auto_mas_core.utils import file_lock, get_logger
 from PIL import Image
 
@@ -556,7 +557,8 @@ class Control(EmulatorControl[MuMuGame, MuMuDevice]):
     async def set_block_ad(self, enabled):
         from .master_mode import apply_host_mode
 
-        await asyncio.to_thread(apply_host_mode, enabled)
+        # 配置文件写入结束后，取消操作才能释放控制器的锁。
+        await run_in_worker(lambda: apply_host_mode(enabled))
 
 
 async def search() -> list[MuMuGame]:
