@@ -1,18 +1,24 @@
 <!-- auto-mas:i18n
 {
   "display_name_i18n": {
+    "de_DE": "MuMu-Emulatoradapter",
+    "sv_SE": "MuMu-emulatoradapter",
     "zh_TW": "MuMu 模擬器適配",
     "zh_CN": "MuMu 模拟器适配",
     "en": "MuMu Emulator Adapter",
     "ja": "MuMu エミュレーター"
   },
   "description_i18n": {
+    "de_DE": "Verwaltet Start, Stopp und Einstellungen des MuMu-Emulators.",
+    "sv_SE": "Hantera start, stopp och inställningar för MuMu-emulatorn.",
     "zh_TW": "MuMu 模擬器適配",
     "zh_CN": "MuMu 模拟器适配",
     "en": "MuMu emulator lifecycle and settings",
     "ja": "MuMu エミュレーター管理"
   },
   "tags_i18n": {
+    "de_DE": ["Emulator"],
+    "sv_SE": ["Emulator"],
     "zh_TW": ["模擬器"],
     "zh_CN": [
       "模拟器"
