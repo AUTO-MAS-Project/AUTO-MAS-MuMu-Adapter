@@ -1,16 +1,19 @@
 <!-- auto-mas:i18n
 {
   "display_name_i18n": {
+    "zh_TW": "MuMu 模擬器適配",
     "zh_CN": "MuMu 模拟器适配",
     "en": "MuMu Emulator Adapter",
     "ja": "MuMu エミュレーター"
   },
   "description_i18n": {
+    "zh_TW": "MuMu 模擬器適配",
     "zh_CN": "MuMu 模拟器适配",
     "en": "MuMu emulator lifecycle and settings",
     "ja": "MuMu エミュレーター管理"
   },
   "tags_i18n": {
+    "zh_TW": ["模擬器"],
     "zh_CN": [
       "模拟器"
     ],
