@@ -1,3 +1,20 @@
 {
-  "plugins.mumu_adapter.display_name": "MuMu-emulatoradapter"
+  "plugins.mumu_adapter.display_name": "MuMu-emulatoradapter",
+  "plugins.mumu_adapter.game.config.info.name.label": "Visningsnamn",
+  "plugins.mumu_adapter.game.config.info.name.tip": "Namnet identifierar den här MuMu-installationen i spelhanteringen och i uppgiftsinställningarna. Instansernas namn i MuMu ändras inte.",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.label": "Kör flera instanser samtidigt",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.tip": "Låter uppgifter använda olika instanser samtidigt. Om datorn inte klarar flera emulatorer samtidigt kan du stänga av detta för alla berörda konfigurationer. Då körs uppgifterna i tur och ordning. Du kan fortfarande starta flera instanser manuellt.",
+  "plugins.mumu_adapter.game.config.info.path.label": "Sökväg till MuMu-hanteraren",
+  "plugins.mumu_adapter.game.config.info.path.tip": "Välj MuMuManager.exe i installationsmappen för MuMu. AUTO-MAS använder programmet för att lista, starta och stoppa instanser samt läsa och skriva deras inställningar.",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.label": "Tidsgräns per steg",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.unit": "s",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.tip": "Anger hur lång tid varje steg får ta, till exempel att köra ett kommando eller vänta på att en instans startar eller stängs av. Höj värdet om MuMu startar långsamt.",
+  "plugins.mumu_adapter.game.config.info.stable_mode.label": "Tillämpa stabilitetsinställningar",
+  "plugins.mumu_adapter.game.config.info.stable_mode.tip": "Stänger av bland annat dynamisk bildfrekvens, vertikal synkronisering och automatisk rotation när en uppgift tar över instansen. Det gäller även före manuell start och efter manuell avstängning av en ledig instans i spelhanteringen. Ändringarna kvarstår om du stänger av alternativet.",
+  "plugins.mumu_adapter.game.config.info.config_guard.label": "Återställ instansinställningar",
+  "plugins.mumu_adapter.game.config.info.config_guard.tip": "Återställer sparade värden för upplösning, DPI, processor och minne när en uppgift tar över instansen. Det gäller även före manuell start och efter manuell avstängning av en ledig instans i spelhanteringen. Inställningar utan sparade värden ändras inte.",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.label": "Stäng alla instanser före start",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.tip": "Innan en avstängd instans startar ombeds övriga instanser att stängas av normalt. Sedan tvångsavslutas MuMu-processer på hela datorn. Det avbryter andra uppgifter. Låt alternativet vara avstängt när du kör flera instanser.",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.label": "Tvångsavsluta alla vid stängning",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.tip": "När du stänger en instans tvångsavslutas MuMu-processer på hela datorn, även om instansen stängdes av normalt. Andra uppgifter kan avbrytas och osparade data kan gå förlorade."
 }

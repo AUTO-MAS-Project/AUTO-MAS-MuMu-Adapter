@@ -9,7 +9,7 @@ class MuMuDevice(ManagedEmulatorDevice):
 
 
 class MuMuGame(ManagedEmulatorEntry):
-    devices: DualKeyCollection[MuMuDevice] = collection(  # pyright: ignore[reportIncompatibleVariableOverride]
+    devices: DualKeyCollection[MuMuDevice] = collection(  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
         MuMuDevice, collection_type=DualKeyCollection
     )
 

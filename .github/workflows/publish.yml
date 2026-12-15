@@ -73,14 +73,14 @@ jobs:
           version: "0.13.13"
           enable-cache: true
           cache-dependency-glob: test-host/uv.lock
-      - name: 检查构建后的适配器能恢复 ADB 连接并报告启动故障
+      - name: 验证构建后的 MuMu 适配器
         if: github.event_name == 'pull_request'
         env:
           PYTHONPATH: test-host/plugins/auto_mas_core/src:test-host
         run: |
           uv sync --project test-host --locked --group dev
           uv pip install --python test-host/.venv/bin/python --no-deps dist/*.whl
-          test-host/.venv/bin/python -m pytest -q tests/test_applaunch.py
+          test-host/.venv/bin/python -m pytest -q tests
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-distributions

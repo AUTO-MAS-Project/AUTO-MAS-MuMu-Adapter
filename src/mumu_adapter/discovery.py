@@ -1,10 +1,14 @@
 """MuMu 主管理器路径解析和卸载表发现。"""
 
+import asyncio
 import os
 import re
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 
 from auto_mas_core.utils import IS_WINDOWS, get_logger, registry
+
+from .config import MuMuGame
 
 logger = get_logger("MuMu 安装发现")
 
@@ -69,7 +73,7 @@ def _merge_unquoted_path_tokens(s: str) -> str:
     if Path(candidate).is_file():
         return candidate
     for extra in parts[1:]:
-        if extra.startswith("/") or extra.startswith("-"):
+        if extra.startswith(("/", "-")):
             break
         trial = _strip_icon_index_suffix(f"{candidate} {extra}")
         if Path(trial).is_file():
@@ -146,3 +150,13 @@ def search_installations() -> list[str]:
             f"MuMu 安装发现结果: 已定位 {len(found)} 个，未定位管理程序 {unresolved} 个"
         )
     return list(found.values())
+
+
+async def search() -> list[MuMuGame]:
+    return [
+        MuMuGame.build(
+            uid=uuid5(NAMESPACE_URL, str(Path(path).resolve()).casefold()),
+            info={"name": "MuMu", "path": path},
+        )
+        for path in await asyncio.to_thread(search_installations)
+    ]

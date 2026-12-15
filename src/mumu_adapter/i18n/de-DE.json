@@ -1,3 +1,20 @@
 {
-  "plugins.mumu_adapter.display_name": "MuMu Emulatoradapter"
+  "plugins.mumu_adapter.display_name": "MuMu Emulatoradapter",
+  "plugins.mumu_adapter.game.config.info.name.label": "Anzeigename",
+  "plugins.mumu_adapter.game.config.info.name.tip": "Dieser Name kennzeichnet die MuMu-Installation in der Spielverwaltung und den Aufgabeneinstellungen. Die Instanznamen in MuMu bleiben unverändert.",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.label": "Instanzen parallel ausführen",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.tip": "Aufgaben können mehrere Instanzen gleichzeitig nutzen. Wenn der PC dafür zu langsam ist, schalten Sie die Option in allen betroffenen Konfigurationen aus. Die Aufgaben laufen dann nacheinander. Manuell können Sie weiterhin mehrere Instanzen starten.",
+  "plugins.mumu_adapter.game.config.info.path.label": "Pfad zum MuMu-Manager",
+  "plugins.mumu_adapter.game.config.info.path.tip": "Wählen Sie MuMuManager.exe im Installationsordner von MuMu aus. Damit ruft AUTO-MAS die Instanzliste ab, startet und beendet Instanzen und liest und schreibt deren Einstellungen.",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.label": "Zeitlimit pro Schritt",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.unit": "s",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.tip": "Legt fest, wie lange ein einzelner Schritt dauern darf, etwa ein Befehl oder das Warten auf den Start oder das Beenden einer Instanz. Erhöhen Sie den Wert, wenn MuMu langsam startet.",
+  "plugins.mumu_adapter.game.config.info.stable_mode.label": "Stabilitätseinstellungen anwenden",
+  "plugins.mumu_adapter.game.config.info.stable_mode.tip": "Deaktiviert unter anderem die dynamische Bildrate, VSync und die automatische Drehung, wenn eine Aufgabe die Instanz übernimmt. Das gilt auch vor dem manuellen Start und nach dem Beenden einer freien Instanz in der Spielverwaltung. Beim Ausschalten bleiben die Änderungen bestehen.",
+  "plugins.mumu_adapter.game.config.info.config_guard.label": "Instanzeinstellungen wiederherstellen",
+  "plugins.mumu_adapter.game.config.info.config_guard.tip": "Stellt gespeicherte Werte für Auflösung, DPI, CPU und Arbeitsspeicher wieder her, wenn eine Aufgabe die Instanz übernimmt. Das gilt auch vor dem manuellen Start und nach dem Beenden einer freien Instanz in der Spielverwaltung. Werte ohne gespeicherte Vorgabe bleiben unverändert.",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.label": "Vor dem Start alle Instanzen beenden",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.tip": "Vor dem Start einer inaktiven Instanz werden die übrigen zum Herunterfahren aufgefordert. Anschließend werden MuMu-Prozesse auf dem gesamten PC zwangsweise beendet. Dies unterbricht andere Aufgaben. Lassen Sie diese Option bei Parallelbetrieb ausgeschaltet.",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.label": "Beim Schließen alle Instanzen stoppen",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.tip": "Beim Schließen einer Instanz werden MuMu-Prozesse auf dem gesamten PC zwangsweise beendet, auch nach einem regulären Herunterfahren. Dadurch können andere Aufgaben unterbrochen werden und ungespeicherte Daten verloren gehen."
 }
