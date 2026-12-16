@@ -1,12 +1,12 @@
-"""实例音频生命周期与宿主窗口操作。"""
+"""MuMu 实例音频、窗口和进程管理。"""
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
 
+import psutil
 from auto_mas_core.utils import IS_WINDOWS, get_logger
 from auto_mas_core.utils import window as platform_window
 
@@ -21,14 +21,23 @@ class AudioMuteRecord:
     进程首次发声时才建立的，尚未出现的 pid 由 ``task`` 指向的后台任务继续等待。
     """
 
-    pids: Set[int]
-    states: Dict[int, bool] = field(default_factory=dict)
-    task: Optional[asyncio.Task] = None
+    pids: set[int]
+    states: dict[int, bool] = field(default_factory=dict)
+    task: asyncio.Task[None] | None = None
     timeout: float = 600.0
     poll_interval: float = 5.0
 
-    def pending(self) -> Set[int]:
+    def pending(self) -> set[int]:
         return self.pids - self.states.keys()
+
+    async def stop(self) -> None:
+        """先等当前静音操作结束，避免旧任务在实例重新启动后继续操作音频。"""
+        if self.task is None:
+            return
+        self.task.cancel()
+        (result,) = await asyncio.gather(self.task, return_exceptions=True)
+        if isinstance(result, Exception):
+            logger.warning(f"音频静音跟随任务异常退出: {result}")
 
 
 async def _watch_and_mute(record: AudioMuteRecord) -> None:
@@ -65,9 +74,8 @@ async def _watch_and_mute(record: AudioMuteRecord) -> None:
 
 
 async def apply_launch_audio_mute(
-    states_store: Dict[str, AudioMuteRecord],
+    states_store: dict[str, AudioMuteRecord],
     idx: str,
-    resolve_pids: Callable[[], Awaitable[List[int]]],
     *,
     silence_enabled: Callable[[], bool],
 ) -> None:
@@ -83,12 +91,12 @@ async def apply_launch_audio_mute(
     try:
         if not silence_enabled():
             return
-        pids = await resolve_pids()
+        pids = await resolve_audio_pids(idx)
         if not pids:
             return
         old = states_store.get(idx)
-        if old is not None and old.task is not None and not old.task.done():
-            old.task.cancel()
+        if old is not None:
+            await old.stop()
         record = AudioMuteRecord(pids=set(pids))
         record.task = asyncio.create_task(_watch_and_mute(record))
         states_store[idx] = record
@@ -98,7 +106,7 @@ async def apply_launch_audio_mute(
 
 
 async def restore_audio_before_close(
-    states_store: Dict[str, AudioMuteRecord], idx: str
+    states_store: dict[str, AudioMuteRecord], idx: str
 ) -> None:
     """关闭实例前还原 ``apply_launch_audio_mute`` 的静音状态并停掉跟随任务。
 
@@ -111,14 +119,7 @@ async def restore_audio_before_close(
     record = states_store.pop(idx, None)
     if record is None:
         return
-    if record.task is not None and not record.task.done():
-        record.task.cancel()
-        try:
-            await record.task
-        except asyncio.CancelledError:
-            pass
-        except Exception:  # noqa: BLE001 - 跟随任务的意外异常不应阻断关闭流程
-            logger.opt(exception=True).warning("音频静音跟随任务异常退出")
+    await record.stop()
     if not record.states:
         return
     try:
@@ -133,53 +134,151 @@ async def restore_audio_before_close(
         logger.debug(f"模拟器 {idx} 的音频进程已退出，无需还原静音状态")
 
 
-_WINDOW_RESOLVE_TIMEOUT = 1.0
-"""解析实例主窗口句柄的上限（秒）：实例刚启动时窗口可能还没建出来"""
+MUMU_FORCE_KILL_KEYWORDS = (
+    "mumunxdevice",
+    "mumunxmain",
+    "mumuvmmheadless",
+)
+# 强力清理后等进程真正退出的上限（秒），kill 是异步的，发完信号不等于已经没了
+MUMU_FORCE_KILL_WAIT_SECONDS = 10
 
-_WINDOW_POLL_INTERVAL = 0.5
-"""窗口句柄重读与可见性轮询的间隔（秒）"""
+
+async def resolve_audio_pids(idx: str) -> list[int]:
+    """定位渲染该实例声音的进程（MuMuNxDevice.exe），供音频静音使用。
+
+    声音不在窗口进程（MuMuNxMain.exe）里，而在每实例一个的 nx_device 进程里，
+    其命令行带 VM 名 ``MuMuPlayer-12.0-<idx>``，按它精确匹配，多开也不会误伤
+    其他实例。进程扫描放线程里执行，不占事件循环。
+    """
+    token = f"MuMuPlayer-12.0-{idx}"
+
+    def scan() -> list[int]:
+        pids: list[int] = []
+        for proc in psutil.process_iter():
+            try:
+                name = (proc.name() or "").lower()
+                if name != "mumunxdevice.exe":
+                    continue
+                # VM 名可能是独立参数（--vm X）或等号连写（--vm=X）
+                if any(part.split("=")[-1] == token for part in proc.cmdline()):
+                    pids.append(proc.pid)
+            except (psutil.NoSuchProcess, psutil.AccessDenied, OSError) as e:
+                logger.debug(f"跳过无法读取的 MuMu 音频候选进程: {proc.pid} - {e}")
+                continue
+        return pids
+
+    return await asyncio.to_thread(scan)
 
 
-async def resolve_main_window(
-    idx: str, resolve: Callable[[], Awaitable[int | None]]
-) -> int:
-    """在 :data:`_WINDOW_RESOLVE_TIMEOUT` 内反复取该实例的主窗口句柄，取不到报错。
+def force_kill_mumu_processes() -> list[psutil.Process]:
+    """按 MuMu 固定进程白名单清理残留进程。
 
-    ``resolve`` 每次给出一个候选句柄（拿不到返回 None），窗口可能等实例起来才
-    建出来，所以按 :data:`_WINDOW_POLL_INTERVAL` 重试到超时为止；解析不到就明确
-    报错，不空转到 ``MaxWaitTime``（#948：把 PID 当句柄传的判据恒为假，只会白等到超时）。
+    Returns:
+        list[psutil.Process]: 命中白名单、已发过结束信号的进程；调用方要确认
+        它们真的退出时用 :meth:`wait_processes_exit` 再等一次。
     """
 
-    deadline = time.monotonic() + _WINDOW_RESOLVE_TIMEOUT
-    while True:
-        hwnd = await resolve()
-        if hwnd:
-            return hwnd
-        if time.monotonic() >= deadline:
-            raise RuntimeError(f"未找到设备{idx}的主窗口，无法切换窗口可见性")
-        await asyncio.sleep(_WINDOW_POLL_INTERVAL)
+    targets = [
+        proc
+        for proc in psutil.process_iter(["pid", "name", "exe"])
+        if _is_force_kill_target(
+            proc.info.get("name") or "", proc.info.get("exe") or ""
+        )
+    ]
+    if not targets:
+        logger.info("未发现需要强力清理的 MuMu 残留进程")
+        return []
 
-
-async def apply_window_visibility(
-    hwnd: int, idx: str, is_visible: bool, max_wait: float
-) -> None:
-    """按 ``max_wait`` 轮询切换 ``hwnd`` 的可见性，超时抛 ``RuntimeError``。
-
-    老板键不带实例信息，多开时会把别的实例一起翻过去，所以直接对该实例自己的窗口
-    句柄调 ``ShowWindow``；单次切换失败只记日志，接着重试。
-    """
-
-    deadline = time.monotonic() + max_wait
-    while time.monotonic() < deadline:
-        if platform_window.is_visible(hwnd) == is_visible:
-            return
+    logger.info(
+        "强力清理 MuMu 残留进程: "
+        + "、".join(describe_process(proc) for proc in targets)
+    )
+    killed_count = 0
+    for proc in targets:
         try:
-            if is_visible:
-                platform_window.show_window(hwnd)
-            else:
-                platform_window.hide_window(hwnd)
-        except Exception as e:
-            logger.error(f"切换设备{idx}窗口可见性失败: {e}")
-        await asyncio.sleep(_WINDOW_POLL_INTERVAL)
+            killed_count += _kill_process_tree(proc)
+        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError) as e:
+            logger.warning(f"强力清理 MuMu 残留进程失败: {e}")
 
-    raise RuntimeError(f"{'显示' if is_visible else '隐藏'}设备{idx}窗口超时")
+    logger.info(f"MuMu 残留进程清理完成，共结束 {killed_count} 个进程")
+    return targets
+
+
+async def wait_processes_exit(
+    procs: list[psutil.Process],
+) -> list[psutil.Process]:
+    """等待进程退出，返回超时仍存活的进程。
+
+    ``is_running`` 同时比对 pid 与创建时间，多开器被 MuMu 服务保活拉起的
+    新进程不会被当成没杀掉的旧进程。
+    """
+
+    deadline = time.monotonic() + MUMU_FORCE_KILL_WAIT_SECONDS
+    alive = list(procs)
+    while alive and time.monotonic() < deadline:
+        await asyncio.sleep(0.2)
+        alive = [proc for proc in alive if proc.is_running()]
+    return alive
+
+
+def describe_process(proc: psutil.Process) -> str:
+    return f"{proc.info.get('name') or '?'}({proc.pid})"
+
+
+def _kill_process_tree(proc: psutil.Process) -> int:
+    killed_count = 0
+    for child in proc.children(recursive=True):
+        killed_count += _kill_process(child)
+    killed_count += _kill_process(proc)
+    return killed_count
+
+
+def _kill_process(proc: psutil.Process) -> int:
+    try:
+        proc.kill()
+        return 1
+    except psutil.NoSuchProcess:
+        return 0
+    except (psutil.AccessDenied, OSError) as e:
+        logger.warning(f"强力清理 MuMu 残留进程失败: {e}")
+        return 0
+
+
+def _is_force_kill_target(proc_name: str, proc_exe: str) -> bool:
+    target_text = f"{proc_name} {proc_exe}".lower()
+    return any(keyword in target_text for keyword in MUMU_FORCE_KILL_KEYWORDS)
+
+
+async def find_manager_window() -> int | None:
+    if not IS_WINDOWS:
+        return None
+    return await asyncio.to_thread(
+        platform_window.find_window_by_process, "MuMu模拟器", "mumunxmain.exe"
+    )
+
+
+async def close_manager_window() -> bool:
+    hwnd = await find_manager_window()
+    if hwnd is None:
+        return False
+    platform_window.close_window(hwnd)
+    logger.success("已关闭 MuMuNX 窗口")
+    return True
+
+
+def set_window_state(value: object, *, minimized: bool) -> None:
+    import win32con
+    import win32gui
+
+    if isinstance(value, str):
+        hwnd = int(value, 0)
+    else:
+        hwnd = int(value) if isinstance(value, int) else 0
+    if not hwnd or not win32gui.IsWindow(hwnd):
+        raise RuntimeError("MuMu 未提供有效主窗口")
+    win32gui.ShowWindow(
+        hwnd, win32con.SW_MINIMIZE if minimized else win32con.SW_MAXIMIZE
+    )
+    expected = win32con.SW_SHOWMINIMIZED if minimized else win32con.SW_SHOWMAXIMIZED
+    if win32gui.GetWindowPlacement(hwnd)[1] != expected:
+        raise RuntimeError("模拟器窗口操作失败")

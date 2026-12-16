@@ -1,7 +1,10 @@
 """MuMu 模拟器适配配置。"""
 
+from pathlib import Path
+
 from auto_mas_core import DualKeyCollection, collection
 from auto_mas_core.devices import ManagedEmulatorDevice, ManagedEmulatorEntry
+from pydantic import Field, field_validator
 
 
 class MuMuDevice(ManagedEmulatorDevice):
@@ -9,7 +12,18 @@ class MuMuDevice(ManagedEmulatorDevice):
 
 
 class MuMuGame(ManagedEmulatorEntry):
-    devices: DualKeyCollection[MuMuDevice] = collection(  # pyright: ignore[reportIncompatibleVariableOverride]
+    class Info(ManagedEmulatorEntry.Info):
+        @field_validator("path", mode="before")
+        @classmethod
+        def _manager_path(cls, value: object) -> object:
+            from .discovery import resolve_installation
+
+            if isinstance(value, (str, Path)):
+                return resolve_installation(str(value)) or value
+            return value
+
+    info: Info = Field(default_factory=Info)  # pyright: ignore[reportIncompatibleVariableOverride]
+    devices: DualKeyCollection[MuMuDevice] = collection(  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
         MuMuDevice, collection_type=DualKeyCollection
     )
 

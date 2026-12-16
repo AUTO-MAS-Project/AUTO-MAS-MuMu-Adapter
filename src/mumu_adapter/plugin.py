@@ -1,14 +1,15 @@
 """游戏适配登记；具体控制器资源由配置信号与插件生命周期配对释放。"""
 
 import sys
+from functools import partial
 
 from auto_mas_core import Config, GameAdapterPlugin, GameTypeDecl, config_manager
 from auto_mas_core.adapters.game import game_control_created
 from auto_mas_core.utils import get_logger
 
 from .config import GAME_TYPE_KEY, MuMuDevice, MuMuGame
-from .control import Control, search
-from .discovery import resolve_installation
+from .control import Control
+from .discovery import resolve_installation, search
 
 
 class Plugin(GameAdapterPlugin):
@@ -28,10 +29,8 @@ class Plugin(GameAdapterPlugin):
     async def on_enable(self):
         self._controls = {}
 
-        async def remove_control(sender, event):
-            await self.remove_control(sender, event)
-
-        self._remove_receiver = remove_control
+        # 配置信号在回调上保存解订信息，绑定方法本身不能附加属性。
+        self._remove_receiver = partial(self.remove_control)
         game_control_created.connect(self.prepare_created_control, weak=False)
         Config.GameConfig.connect(self._remove_receiver, phase="runtime", kind="remove")
         for entry in self.instances():
@@ -60,7 +59,7 @@ class Plugin(GameAdapterPlugin):
             try:
                 await control.refresh()
                 await control.restore_resources()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - 单台设备不可用时仍保留配置和恢复材料
                 get_logger("游戏适配").warning(
                     f"游戏暂不可用，保留配置和恢复材料：{error}"
                 )
@@ -96,11 +95,10 @@ class Plugin(GameAdapterPlugin):
             Config.GameConfig.disconnect(
                 self._remove_receiver, phase="runtime", kind="remove"
             )
-        controls = tuple(getattr(self, "_controls", {}).values())
-        if hasattr(self, "_controls"):
-            self._controls.clear()
-        for control in controls:
+        controls = getattr(self, "_controls", {})
+        self._controls = {}
+        for control in controls.values():
             try:
                 await control.close_resources()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - 确保继续清理其他控制器
                 get_logger("游戏适配").warning(f"游戏观察资源清理失败：{error}")
