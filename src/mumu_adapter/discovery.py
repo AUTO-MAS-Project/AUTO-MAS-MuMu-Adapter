@@ -4,9 +4,12 @@ import asyncio
 import os
 import re
 from pathlib import Path
+from typing import Annotated
 from uuid import NAMESPACE_URL, uuid5
 
+from auto_mas_core import path_policy
 from auto_mas_core.utils import IS_WINDOWS, get_logger, registry
+from pydantic import TypeAdapter
 
 from .config import MuMuGame
 
@@ -112,18 +115,22 @@ def _extract_path_from_command(value: str) -> str:
     return token
 
 
+_INSTALL_PATH: TypeAdapter[Path | None] = TypeAdapter(
+    Annotated[Path | None, path_policy(kind="any", must_exist=True)]
+)
 _MANAGER_PATHS = ("MuMuManager.exe", "nx_main/MuMuManager.exe", "shell/MuMuManager.exe")
 
 
 def resolve_installation(raw: str) -> str | None:
-    """从旧目录、管理器或卸载程序位置寻找 MuMu 管理器。"""
-    candidate = Path(_normalize_fs_path_candidate(raw))
-    if not candidate.exists():
+    """从安装目录、快捷方式或实例程序定位同一安装的 MuMu 管理器。"""
+    candidate = _INSTALL_PATH.validate_python(_normalize_fs_path_candidate(raw))
+    if candidate is None:
         return None
     if candidate.is_file() and candidate.name.casefold() == "mumumanager.exe":
         return str(candidate)
     directory = candidate if candidate.is_dir() else candidate.parent
-    for base in (directory, *directory.parents[:2]):
+    # nx_device/<版本>/shell/MuMuNxDevice.exe 与 nx_main 位于同一安装根目录下。
+    for base in (directory, *directory.parents[:3]):
         for relative_path in _MANAGER_PATHS:
             manager = base / relative_path
             if manager.is_file():
