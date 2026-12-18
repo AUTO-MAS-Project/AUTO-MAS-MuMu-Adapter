@@ -1,135 +1,193 @@
-name: 构建并发布 PyPI 包
+name: 插件验收与发布到 PyPI
 
 on:
   push:
-    branches: ["**"]
-    tags: ["v*"]
-  pull_request:
+    tags:
+      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: plugin-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
-    name: 构建与校验
+  identity:
+    name: 校验发布来源
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.12"
-      - name: 检查发布标签
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: 校验发布仓库身份
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          OWNER_ID: ${{ vars.PUBLISH_OWNER_ID }}
+          REPO_ID: ${{ vars.PUBLISH_REPOSITORY_ID }}
+        shell: bash
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"
-          python - <<'PY'
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "手动验收不会上传 PyPI 或创建 GitHub Release"
+            exit 0
+          fi
+          if [[ "$GITHUB_REPOSITORY_ID" == "1480994993" ]]; then
+            echo "::error::模板仓库仅用于演练，请从模板创建插件仓库后再发布"
+            exit 1
+          fi
+          if [[ "$GITHUB_REPOSITORY_OWNER_ID" != "$OWNER_ID" || "$GITHUB_REPOSITORY_ID" != "$REPO_ID" ]]; then
+            echo "::error::请在仓库 Actions Variables 核对 PUBLISH_OWNER_ID 和 PUBLISH_REPOSITORY_ID"
+            exit 1
+          fi
+
+  build-wheel:
+    needs: identity
+    uses: ./.github/workflows/build-wheel.yml
+    with:
+      artifact_name: python-distributions
+
+  compliance:
+    # 作者发布前自检。市场维护方按固定规则和实际发行 wheel 的 SHA-256 复跑并签发证据。
+    name: SDK ${{ matrix.host.version }} 发布前严格合规验收
+    needs: build-wheel
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.build-wheel.outputs.hosts) }}
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@eab657f2b237258c9d7c833af6767e3ae336d81b # 主仓 #2646，仅固定检查工作流
+    with:
+      wheel_artifact_name: python-distributions
+      expected_wheels: 1
+      report_per_host: true
+      host_sha: ${{ matrix.host.sha }}
+      enforcement: enforce-new
+      # 演练与发布都严格检查发行包，宿主版本由插件依赖决定。
+      release_mode: true
+
+  verify:
+    name: 核对 SDK ${{ matrix.host.version }} 发行包与双平台报告
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(needs.build-wheel.outputs.hosts) }}
+    needs:
+      - build-wheel
+      - compliance
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载已通过合规验收的 wheel 产物
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.build-wheel.outputs.artifact_id }}
+          merge-multiple: true
+          path: dist
+
+      - name: 下载本次运行的分平台合规报告
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: plugin-compliance-${{ matrix.host.sha }}-*
+          path: compliance-reports
+          merge-multiple: false
+
+      # 比对用于防止发错包，发行版客户端只做版本、环境完整性、撤包和交接核验。
+      - name: 核对待发布 wheel 与两份报告的 SHA-256
+        env:
+          SDK_VERSION: ${{ matrix.host.version }}
+          RELEASE_HOST_SHA: ${{ matrix.host.sha }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
           import os
-          import tomllib
+          import re
           from pathlib import Path
 
-          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
-          if os.environ["RELEASE_TAG"] != f"v{version}":
-              raise SystemExit("发布标签必须与 pyproject.toml 的版本一致")
-          PY
-      - name: 构建 wheel 和源码包
-        run: |
-          python -m pip install build==1.6.1 twine==7.0.0
-          python -m build
-          python -m twine check --strict dist/*
-      - name: 校验插件入口与语言资源
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
+          [wheel] = Path("dist").glob("*.whl")
+          [sdist] = Path("dist").glob("*.tar.gz")
+          if set(Path("dist").iterdir()) != {wheel, sdist}:
+              raise SystemExit("发行目录只能包含一个 wheel 和一个源码包")
+          with wheel.open("rb") as stream:
+              digest = hashlib.file_digest(stream, "sha256").hexdigest()
 
-          wheel, = Path("dist").glob("*.whl")
-          with ZipFile(wheel) as archive:
-              files = set(archive.namelist())
-          required = {
-              "mumu_adapter/plugin.py",
-              "mumu_adapter/py.typed",
-              *{f"mumu_adapter/i18n/{locale}.json" for locale in ("zh_CN", "en", "ja", "zh-TW", "de-DE", "sv-SE")},
-          }
-          if missing := required - files:
-              raise SystemExit(f"wheel 缺少插件文件：{sorted(missing)}")
+          max_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+          reports_root = Path("compliance-reports")
+          host = os.environ["RELEASE_HOST_SHA"]
+          for runner in ("ubuntu-latest", "windows-latest"):
+              pattern = re.compile(rf"^plugin-compliance-{host}-{re.escape(runner)}-(\d+)$")
+              candidates = []
+              for entry in reports_root.iterdir() if reports_root.is_dir() else ():
+                  if not entry.is_dir():
+                      continue
+                  match = pattern.fullmatch(entry.name)
+                  if match and int(match.group(1)) <= max_attempt:
+                      candidates.append((int(match.group(1)), entry))
+              if not candidates:
+                  raise SystemExit(
+                      f"未找到 {runner} 在 attempt <= {max_attempt} 内的合规报告产物"
+                  )
+              _, latest_dir = max(candidates, key=lambda item: item[0])
+              artifact = latest_dir.name
+              path = latest_dir / "plugin-compliance.json"
+              if not path.is_file():
+                  raise SystemExit(f"{artifact} 缺少 plugin-compliance.json")
+              report = json.loads(path.read_text(encoding="utf-8"))
+              if (
+                  report["host_commit"] != host
+                  or report["host_core_version"] != os.environ["SDK_VERSION"]
+                  or report["enforcement_mode"] != "enforce-new"
+                  or report["blocked"] is not False
+                  or report["tool_error"] is not False
+                  or report["stage_status"]["install"] != "PASS"
+                  or report["skipped_wheels"]
+              ):
+                  raise SystemExit(f"{artifact} 缺少对应宿主的 wheel 安装成功记录")
+
+              [candidate] = report["provenance"]
+              if (
+                  Path(candidate["path"]).name != wheel.name
+                  or candidate["wheel_sha256"] != digest
+              ):
+                  raise SystemExit(f"{artifact} 中的 wheel 文件名或 SHA-256 与待发布文件不符")
+
+          print(f"{wheel.name} sha256={digest}")
           PY
-      - name: 检出测试用宿主
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: AUTO-MAS-Project/AUTO-MAS
-          ref: 64d2ac5ad6983a622f608656f772f6e47ca514be
-          path: test-host
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
-        if: github.event_name == 'pull_request'
-        with:
-          version: "0.13.13"
-          enable-cache: true
-          cache-dependency-glob: test-host/uv.lock
-      - name: 验证构建后的 MuMu 适配器
-        if: github.event_name == 'pull_request'
-        env:
-          PYTHONPATH: test-host/plugins/auto_mas_core/src:test-host
-        run: |
-          uv sync --project test-host --locked --group dev
-          uv pip install --python test-host/.venv/bin/python --no-deps dist/*.whl
-          test-host/.venv/bin/python -m pytest -q tests
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: python-distributions
-          path: dist/*
-          if-no-files-found: error
 
   publish:
     name: 发布到 PyPI
-    needs: [build, mas-plugin-compliance-release]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build-wheel, verify]
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      github.repository_owner_id == vars.PUBLISH_OWNER_ID &&
+      github.repository_id == vars.PUBLISH_REPOSITORY_ID
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/auto-mas-mumu-adapter
+      url: https://pypi.org/project/${{ needs.build-wheel.outputs.package_name }}/
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: python-distributions
-          path: dist/
+          artifact-ids: ${{ needs.build-wheel.outputs.artifact_id }}
+          merge-multiple: true
+          path: dist
       - name: 使用 Trusted Publishing 上传
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
-  mas-plugin-compliance:
-    name: MAS 插件合规检查（PR 观察）
-    needs: build
-    if: github.event_name == 'pull_request'
+  publish-release:
+    name: 创建 GitHub Release 并附 wheel
+    needs: [build-wheel, publish]
+    runs-on: ubuntu-latest
     permissions:
-      contents: read
-    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@64d2ac5ad6983a622f608656f772f6e47ca514be
-    with:
-      wheel_artifact_name: python-distributions
-      expected_wheels: 1
-      # 普通 PR 保持 shadow 观察档；与发版前门禁分开控制。
-      host_sha: 64d2ac5ad6983a622f608656f772f6e47ca514be
-      enforcement: shadow
-      release_mode: false
-
-  mas-plugin-compliance-release:
-    name: MAS 插件合规检查（发版门禁）
-    needs: build
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: read
-    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@64d2ac5ad6983a622f608656f772f6e47ca514be
-    with:
-      wheel_artifact_name: python-distributions
-      expected_wheels: 1
-      host_sha: 64d2ac5ad6983a622f608656f772f6e47ca514be
-      enforcement: enforce-new
-      release_mode: false
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.build-wheel.outputs.artifact_id }}
+          merge-multiple: true
+          path: dist
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
+        with:
+          files: dist/*.whl
+          generate_release_notes: true

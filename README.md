@@ -43,7 +43,7 @@
 适用于 Python 3.12，宿主 SDK 版本须与 [pyproject.toml](pyproject.toml) 中的 `auto-mas-core` 依赖一致。
 通过插件市场安装时由宿主提供 core，独立安装时需要提供兼容的 SDK wheel。
 
-首次发布前，在 [PyPI 账户的 Publishing 页面](https://pypi.org/manage/account/publishing/) 登记待定发布者。
-项目名填 `auto-mas-mumu-adapter`，仓库所有者填 `AUTO-MAS-Project`，仓库名填 `AUTO-MAS-MuMu-Adapter`，工作流文件名填 `publish.yml`，环境名填 `pypi`。
+在 [PyPI 项目设置](https://pypi.org/manage/project/auto-mas-mumu-adapter/settings/publishing/) 核对可信发布者。
+项目名填 `auto-mas-mumu-adapter`，仓库所有者填 `AUTO-MAS-Project`，仓库名填 `auto-mas-plugin-game-mumu`，工作流文件名填 `publish.yml`，环境名填 `pypi`。
 
-分支和 PR 会构建并校验 wheel 与源码包。发布时，在默认分支的提交上打与 `pyproject.toml` 版本一致的 `v` 标签并推送；GitHub Actions 通过 Trusted Publishing 上传分发包。
+默认分支和 PR 按插件声明匹配主仓的 `sdk/v*` 标签，验证构建和安装。手动运行 `publish.yml` 进行双平台严格验收，不上传。发布时，在默认分支的提交上打与 `pyproject.toml` 版本一致的 `v` 标签并推送；GitHub Actions 通过 Trusted Publishing 上传分发包。
