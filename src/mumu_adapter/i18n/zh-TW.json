@@ -1,0 +1,20 @@
+{
+  "plugins.mumu_adapter.display_name": "MuMu 模擬器適配",
+  "plugins.mumu_adapter.game.config.info.name.label": "顯示名稱",
+  "plugins.mumu_adapter.game.config.info.name.tip": "用於在遊戲管理和託管設定中區分不同的 MuMu 安裝。修改後不會更改 MuMu 多開器中的執行個體名稱。",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.label": "允許多開同時執行",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.tip": "開啟後可同時託管多個執行個體。若電腦效能不足，無法同時執行多個模擬器，請在相關設定中都關閉此選項。這些託管任務會依序執行，手動多開不受影響。",
+  "plugins.mumu_adapter.game.config.info.path.label": "MuMu 管理器路徑",
+  "plugins.mumu_adapter.game.config.info.path.tip": "請選擇 MuMu 安裝目錄下的 MuMuManager.exe。AUTO-MAS 透過它取得執行個體清單、啟動或關閉執行個體，以及讀寫設定。",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.label": "操作逾時",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.unit": "秒",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.tip": "設定執行管理命令、等待執行個體啟動或關閉等操作的最長等待時間。各階段分別計時。若模擬器啟動較慢，可適度調高。",
+  "plugins.mumu_adapter.game.config.info.stable_mode.label": "自動套用穩定設定",
+  "plugins.mumu_adapter.game.config.info.stable_mode.tip": "託管任務開始使用執行個體時，以及在遊戲管理中手動啟動閒置執行個體前、關閉後，自動關閉動態調整影格率、垂直同步、自動旋轉等功能。關閉此選項不會還原先前的設定。",
+  "plugins.mumu_adapter.game.config.info.config_guard.label": "自動還原執行個體設定",
+  "plugins.mumu_adapter.game.config.info.config_guard.tip": "託管任務開始使用執行個體時，以及在遊戲管理中手動啟動閒置執行個體前、關閉後，依已儲存的基準還原解析度、DPI、CPU 和記憶體設定。未記錄基準的項目保持不變。",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.label": "啟動前關閉所有執行個體",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.tip": "啟動離線執行個體前，先要求其他執行個體正常關機，再強制結束本機的 MuMu 相關處理程序。其他託管任務會中斷，多開時請關閉此選項。",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.label": "關閉時強制結束所有執行個體",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.tip": "關閉任一執行個體時，即使它已正常結束，也會強制結束本機的 MuMu 相關處理程序。其他任務可能中斷，未儲存的資料可能遺失。"
+}

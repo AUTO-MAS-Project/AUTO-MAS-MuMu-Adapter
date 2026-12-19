@@ -13,23 +13,24 @@ from auto_mas_core.devices import DeviceStatus, EmulatorRuntimePolicy
 from auto_mas_core.utils import ProcessResult, ProcessRunner
 
 from mumu_adapter import applaunch
-from mumu_adapter.backend import MuMu6Manager
-from mumu_adapter.installation import InstallationConfig, InstallationInfo
+from mumu_adapter.cli import MuMuCli
+from mumu_adapter.config import MuMuGame
+from mumu_adapter.driver import MuMuDriver
 from mumu_adapter.master_mode import MUMU_MODE_COMPONENTS
 
 
-def make_backend(
+def make_driver(
     tmp_path: Path, *, silent: bool = False, block_ads: bool = False
-) -> MuMu6Manager:
+) -> MuMuDriver:
     manager = tmp_path / "MuMuManager.exe"
     manager.touch()
-    config = InstallationConfig(InstallationInfo(Path=manager, Type="mumu"))
+    game = MuMuGame.build(info={"path": manager})
     policy = EmulatorRuntimePolicy(
         silence_enabled=lambda: silent,
         block_ads_enabled=lambda: block_ads,
         resource_path=tmp_path,
     )
-    return MuMu6Manager(config, runtime_policy=policy)
+    return MuMuDriver(game.info, policy)
 
 
 @pytest.mark.asyncio
@@ -39,7 +40,7 @@ def make_backend(
 async def test_open_proceeds_after_ad_command_timeout_with_scoped_cleanup(
     tmp_path, monkeypatch, root_shell_state
 ):
-    backend = make_backend(tmp_path, block_ads=True)
+    driver = make_driver(tmp_path, block_ads=True)
     run_process = ProcessRunner.run_process
     started_commands = []
 
@@ -87,7 +88,7 @@ async def test_open_proceeds_after_ad_command_timeout_with_scoped_cleanup(
     monkeypatch.setattr(process_runner, "create_subprocess", stalled_creation)
     monkeypatch.setattr(process_runner, "stop_process", stop_process)
 
-    info = await asyncio.wait_for(backend.open("1"), timeout=1)
+    info = await asyncio.wait_for(driver.open("1"), timeout=1)
 
     assert info.status == DeviceStatus.ONLINE
     last_command = "app.lawnchair" if root_shell_state == "normal" else "sh"
@@ -102,18 +103,18 @@ async def test_open_proceeds_after_ad_command_timeout_with_scoped_cleanup(
 
 @pytest.mark.asyncio
 async def test_partial_instance_list_aborts_enumeration(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
 
     async def run_process(*args, **kwargs):
         return ProcessResult('{"0":{"index":0,"name":"kept"},"1":{"index":1}}', "", 0)
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
     with pytest.raises(ValueError, match="不完整"):
-        await backend.getInfo(None)
+        await driver.get_info()
 
 
 def test_settings_failure_reports_codes_without_payload(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
     private = "private-instance-name"
     commands = []
 
@@ -126,10 +127,10 @@ def test_settings_failure_reports_codes_without_payload(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-    asyncio.run(backend.probe_cli_version())
+    asyncio.run(driver.cli.probe_version())
     for _ in range(2):
         with pytest.raises(RuntimeError) as error:
-            asyncio.run(backend._run("setting", "-v", "1", "-aw"))
+            asyncio.run(driver.settings.backup("1"))
         detail = str(error.value)
         assert "stage=read-settings" in detail
         assert "mumu=6.8.8.0" in detail
@@ -144,7 +145,7 @@ def test_settings_failure_reports_codes_without_payload(tmp_path, monkeypatch):
 def test_failed_status_probe_is_not_reported_as_success(
     tmp_path, monkeypatch, operation
 ):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
     commands = []
 
     async def run_process(program, *args, **kwargs):
@@ -154,14 +155,14 @@ def test_failed_status_probe_is_not_reported_as_success(
         return ProcessResult("invalid JSON", "", 0)
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-    call = backend.close("1") if operation == "close" else backend.setVisible("1", True)
+    call = driver.close("1") if operation == "close" else driver.set_visible("1", True)
     with pytest.raises(RuntimeError, match=r"status=UNKNOWN, probe=invalid-json"):
         asyncio.run(call)
     assert commands == ["info"]
 
 
 def test_close_already_offline_stays_noop(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
 
     async def run_process(program, *args, **kwargs):
         assert args == ("info", "-v", "1")
@@ -170,7 +171,7 @@ def test_close_already_offline_stays_noop(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-    assert asyncio.run(backend.close("1")) == DeviceStatus.OFFLINE
+    assert asyncio.run(driver.close("1")) == DeviceStatus.OFFLINE
 
 
 def test_app_failure_summary_keeps_adb_address_local():
@@ -181,7 +182,12 @@ def test_app_failure_summary_keeps_adb_address_local():
 
     result = asyncio.run(
         applaunch.ensure_app_running(
-            offline, "com.example.game", boot_timeout=0, launch_timeout=0
+            offline,
+            "com.example.game",
+            cli=MuMuCli(Path("MuMuManager.exe"), 1),
+            idx="1",
+            boot_timeout=0,
+            launch_timeout=0,
         )
     )
     assert result.reason == "boot-timeout"
@@ -193,7 +199,7 @@ def test_app_failure_summary_keeps_adb_address_local():
 def test_optional_window_hide_during_boot_preserves_probe_fallback(
     tmp_path, monkeypatch
 ):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
 
     async def run_process(program, *args, **kwargs):
         assert args == ("info", "-v", "1")
@@ -201,13 +207,13 @@ def test_optional_window_hide_during_boot_preserves_probe_fallback(
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
     assert (
-        asyncio.run(backend.setVisible("1", False, require_known_status=False))
+        asyncio.run(driver.set_visible("1", False, require_known_status=False))
         == DeviceStatus.UNKNOWN
     )
 
 
 def test_startup_waits_for_online_after_window_hide_fails(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path, silent=True)
+    driver = make_driver(tmp_path, silent=True)
     launch_requested = False
     hide_attempts = 0
     android_status_after_hide = iter((False,))
@@ -249,16 +255,18 @@ def test_startup_waits_for_online_after_window_hide_fails(tmp_path, monkeypatch)
         return []
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-    monkeypatch.setattr(backend, "find_mumu_nx_window", existing_manager_window)
-    monkeypatch.setattr(backend, "_resolve_audio_pids", no_audio_processes)
+    monkeypatch.setattr(
+        "mumu_adapter.process.find_manager_window", existing_manager_window
+    )
+    monkeypatch.setattr("mumu_adapter.process.resolve_audio_pids", no_audio_processes)
 
-    info = asyncio.run(asyncio.wait_for(backend.open("1"), timeout=10))
+    info = asyncio.run(asyncio.wait_for(driver.open("1"), timeout=10))
     assert info.status == DeviceStatus.ONLINE
     assert hide_attempts == 1
 
 
 def test_outer_timeout_preserves_interrupt_stage(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
 
     async def run_process(program, *args, **kwargs):
         assert args == ("info", "-v", "1")
@@ -267,7 +275,7 @@ def test_outer_timeout_preserves_interrupt_stage(tmp_path, monkeypatch):
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
 
     async def close():
-        await asyncio.wait_for(backend.close("1"), timeout=0.03)
+        await asyncio.wait_for(driver.close("1"), timeout=0.03)
 
     with pytest.raises(TimeoutError) as error:
         asyncio.run(close())
@@ -297,7 +305,12 @@ def test_android_not_ready_is_distinct_from_adb_failure():
 
     result = asyncio.run(
         applaunch.ensure_app_running(
-            booting, "com.example.game", boot_timeout=0, launch_timeout=0
+            booting,
+            "com.example.game",
+            cli=MuMuCli(Path("MuMuManager.exe"), 1),
+            idx="1",
+            boot_timeout=0,
+            launch_timeout=0,
         )
     )
     assert result.reason == "boot-timeout"
@@ -305,7 +318,7 @@ def test_android_not_ready_is_distinct_from_adb_failure():
 
 
 def test_diagnostics_probe_failure_preserves_command_error(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
 
     async def run_process(program, *args, **kwargs):
         if args[0] == "version":
@@ -313,13 +326,13 @@ def test_diagnostics_probe_failure_preserves_command_error(tmp_path, monkeypatch
         return ProcessResult('{"errcode":-12}', "", 4294967284)
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-    asyncio.run(backend.probe_cli_version())
+    asyncio.run(driver.cli.probe_version())
     with pytest.raises(RuntimeError, match="errcode=-12"):
-        asyncio.run(backend._run("setting", "-v", "1", "-aw"))
+        asyncio.run(driver.settings.backup("1"))
 
 
 def test_known_cli_error_does_not_wait_for_diagnostics(tmp_path, monkeypatch):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
 
     async def check():
         pending_probe = asyncio.Event()
@@ -331,13 +344,11 @@ def test_known_cli_error_does_not_wait_for_diagnostics(tmp_path, monkeypatch):
             return ProcessResult('{"errcode":-12}', "", 4294967284)
 
         monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-        probe = asyncio.create_task(backend.probe_cli_version())
+        probe = asyncio.create_task(driver.cli.probe_version())
         try:
             await asyncio.wait_for(pending_probe.wait(), timeout=2)
             with pytest.raises(RuntimeError, match=r"mumu=unknown.*errcode=-12"):
-                await asyncio.wait_for(
-                    backend._run("setting", "-v", "1", "-aw"), timeout=1
-                )
+                await asyncio.wait_for(driver.settings.backup("1"), timeout=1)
         finally:
             probe.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -349,7 +360,7 @@ def test_known_cli_error_does_not_wait_for_diagnostics(tmp_path, monkeypatch):
 def test_transient_desktop_transport_failure_allows_next_status_probe(
     tmp_path, monkeypatch
 ):
-    backend = make_backend(tmp_path)
+    driver = make_driver(tmp_path)
     attempts = 0
 
     async def run_process(program, *args, **kwargs):
@@ -363,8 +374,8 @@ def test_transient_desktop_transport_failure_allows_next_status_probe(
         )
 
     monkeypatch.setattr(ProcessRunner, "run_process", run_process)
-    assert asyncio.run(backend.getStatus("1")) == DeviceStatus.ERROR
-    assert asyncio.run(backend.getStatus("1")) == DeviceStatus.OFFLINE
+    assert asyncio.run(driver.get_status("1")) == DeviceStatus.ERROR
+    assert asyncio.run(driver.get_status("1")) == DeviceStatus.OFFLINE
 
 
 #: adb server 自己起不来时的真实输出（1999 那套 MuMu 的 adb.exe 被打上低完整性标签后

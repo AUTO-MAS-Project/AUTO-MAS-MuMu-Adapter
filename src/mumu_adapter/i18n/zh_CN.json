@@ -1,3 +1,20 @@
 {
-  "plugins.mumu_adapter.display_name": "MuMu 模拟器适配"
+  "plugins.mumu_adapter.display_name": "MuMu 模拟器适配",
+  "plugins.mumu_adapter.game.config.info.name.label": "显示名称",
+  "plugins.mumu_adapter.game.config.info.name.tip": "在游戏管理和托管配置中显示的名称，方便区分电脑上安装的多个 MuMu 版本。修改后，MuMu 多开器中的实例名称保持不变。",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.label": "允许多开同时运行",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.tip": "开启后可同时托管多个实例。若电脑性能不足，无法同时运行多个模拟器，请在相关配置中都关闭此项，让托管任务依次运行。手动多开不受影响。",
+  "plugins.mumu_adapter.game.config.info.path.label": "MuMu 管理器路径",
+  "plugins.mumu_adapter.game.config.info.path.tip": "请选择 MuMu 安装目录下的 MuMuManager.exe。AUTO-MAS 通过它获取实例列表、启动或关闭实例，以及读写实例设置。",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.label": "操作超时",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.unit": "秒",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.tip": "设置执行管理命令、等待实例启动或关闭等操作的最长等待时间。各阶段分别计时。若模拟器启动较慢，可适当调大。",
+  "plugins.mumu_adapter.game.config.info.stable_mode.label": "自动应用稳定设置",
+  "plugins.mumu_adapter.game.config.info.stable_mode.tip": "托管任务开始使用实例时，自动关闭动态调帧、垂直同步、自动旋转等功能。在游戏管理中手动启动空闲实例前、关闭后也会执行。关闭此项不会还原原有设置。",
+  "plugins.mumu_adapter.game.config.info.config_guard.label": "自动恢复实例设置",
+  "plugins.mumu_adapter.game.config.info.config_guard.tip": "托管任务开始使用实例时，按已保存的基准恢复分辨率、DPI、CPU 和内存设置。在游戏管理中手动启动空闲实例前、关闭后也会执行。未记录基准的项目保持不变。",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.label": "启动前关闭所有实例",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.tip": "启动离线实例前，先请求其他实例正常关机，再强制结束本机的 MuMu 相关进程。其他实例的托管任务会中断，多开时请关闭此项。",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.label": "关闭时强制结束所有实例",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.tip": "关闭任一实例时，即使它已正常退出，也会强制结束本机的 MuMu 相关进程。其他实例的任务可能中断，未保存的数据可能丢失。"
 }

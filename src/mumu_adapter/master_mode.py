@@ -22,12 +22,12 @@
 
 import os
 import shutil
-from collections.abc import Callable
+import time
 from pathlib import Path
 
-from auto_mas_core.utils import get_logger
+from auto_mas_core.utils import ProcessRunner, get_logger
 
-logger = get_logger("Emulator2 大雷主人模式")
+logger = get_logger("MuMu 去广告")
 
 #: MuMu 6 商店包名与模式管理的五个桌面组件。
 MUMU_STORE_PACKAGE = "com.mumu.store"
@@ -45,18 +45,6 @@ MUMU_LAUNCHER_PACKAGE = "app.lawnchair"
 #: 一条 ``MuMuManager sh`` 最多等多久。它底层的 ``NemuShell.exe`` 连不上管道会**无限重试**，
 #: 见过一次卡死，所以必须带超时；正常一批 pm 命令一两秒就完。
 MUMU_SH_TIMEOUT = 20.0
-
-
-def is_master_mode_enabled(block_ads_enabled: Callable[[], bool]) -> bool:
-    """从宿主策略读取「大雷主人模式」状态，读取失败按关闭处理。"""
-    try:
-        return bool(block_ads_enabled())
-    except Exception as e:  # noqa: BLE001 - 配置层的问题不该拖垮启动
-        logger.warning(f"读取「大雷主人模式」配置失败，按关闭处理: {e}")
-        return False
-
-
-# ---- 雷电 ----------------------------------------------------------------
 
 
 def mumu_component_shell(enabled: bool) -> str:
@@ -114,7 +102,7 @@ def apply_splash_placeholders(paths: list[Path], enabled: bool) -> bool:
                 path.unlink()
                 changed = True
         except OSError as e:
-            logger.warning(f"处理「大雷主人模式」缓存占位失败 {path}: {e}")
+            logger.warning(f"处理 MuMu 广告缓存占位失败 {path}: {e}")
     return changed
 
 
@@ -123,3 +111,110 @@ def apply_splash_placeholders(paths: list[Path], enabled: bool) -> bool:
 
 def apply_host_mode(enabled: bool) -> bool:
     return apply_splash_placeholders(mumu_splash_placeholder_paths(), enabled)
+
+
+async def block_store_overlay(manager: Path, idx: str) -> None:
+    """两次命令相互独立，一项失败仍尝试另一项。"""
+    for action, args in (
+        (
+            "屏蔽 MuMu 应用商店悬浮广告",
+            ("appops", "set", MUMU_STORE_PACKAGE, "SYSTEM_ALERT_WINDOW", "deny"),
+        ),
+        ("停止 MuMu 应用商店广告进程", ("am", "force-stop", MUMU_STORE_PACKAGE)),
+    ):
+        try:
+            result = await ProcessRunner.run_process(
+                manager,
+                "adb",
+                "-v",
+                idx,
+                "shell",
+                *args,
+                timeout=10,
+                deadline=time.monotonic() + 10,
+                if_merge_std=True,
+                breakaway=True,
+            )
+        except Exception as error:  # noqa: BLE001 - 可选去广告步骤独立失败
+            logger.warning(f"{action}失败: {error}")
+            continue
+        if result.returncode:
+            logger.warning(f"{action}失败: {result.stdout.strip()}")
+        else:
+            logger.success(f"已{action}")
+
+
+async def apply_desktop_mode(manager: Path, idx: str, enabled: bool) -> None:
+    """桌面组件的状态跨重启保留，关闭屏蔽时需要重新启用。"""
+    output = await _root_shell(manager, idx, mumu_component_shell(enabled))
+    if output is None:
+        return
+    if not mumu_component_applied(output, enabled):
+        logger.warning(
+            f"MuMu 实例 {idx} 的桌面组件没有全部{'禁用' if enabled else '恢复'}: "
+            f"{output.strip()}"
+        )
+        return
+    logger.info(f"MuMu 实例 {idx} 的桌面组件已{'禁用' if enabled else '恢复'}")
+    if enabled:
+        await _restart_launcher(manager, idx)
+
+
+async def _root_shell(manager: Path, idx: str, command: str) -> str | None:
+    """``MuMuManager sh -v N -c``：uid=0 的 root 通道，不需要打开 ``root_permission``。
+
+    底层助手连不上实例管道时会无限重试。截止时间覆盖进程创建和执行，
+    超时仅交给宿主回收本次命令的进程树。失败返回 ``None``。
+    """
+    try:
+        result = await ProcessRunner.run_process(
+            manager,
+            "sh",
+            "-v",
+            idx,
+            "-c",
+            command,
+            timeout=MUMU_SH_TIMEOUT,
+            deadline=time.monotonic() + MUMU_SH_TIMEOUT,
+            if_merge_std=True,
+            breakaway=True,
+            kill_tree_on_cancel=True,
+        )
+    except TimeoutError:
+        logger.warning(
+            f"MuMu 实例 {idx} 的 root shell 超过 {MUMU_SH_TIMEOUT:.0f} 秒没有返回"
+        )
+        return None
+    except Exception as e:  # noqa: BLE001 - 见 docstring
+        logger.warning(f"MuMu 实例 {idx} 的 root shell 执行失败: {e}")
+        return None
+    if result.returncode != 0:
+        logger.warning(
+            f"MuMu 实例 {idx} 的 root shell 返回 {result.returncode}: {result.stdout.strip()}"
+        )
+        return None
+    return str(result.stdout or "")
+
+
+async def _restart_launcher(manager: Path, idx: str) -> None:
+    """重启安卓桌面，让已禁用的 widget 从桌面上消失。前台应用不受影响。"""
+    try:
+        result = await ProcessRunner.run_process(
+            manager,
+            "adb",
+            "-v",
+            idx,
+            "shell",
+            "am",
+            "force-stop",
+            MUMU_LAUNCHER_PACKAGE,
+            timeout=10,
+            deadline=time.monotonic() + 10,
+            if_merge_std=True,
+            breakaway=True,
+        )
+    except Exception as e:  # noqa: BLE001 - 桌面没刷新不影响任务
+        logger.warning(f"重启 MuMu 实例 {idx} 的桌面失败: {e}")
+        return
+    if result.returncode != 0:
+        logger.warning(f"重启 MuMu 实例 {idx} 的桌面失败: {result.stdout.strip()}")

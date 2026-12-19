@@ -1,3 +1,20 @@
 {
-  "plugins.mumu_adapter.display_name": "MuMu Emulator Adapter"
+  "plugins.mumu_adapter.display_name": "MuMu Emulator Adapter",
+  "plugins.mumu_adapter.game.config.info.name.label": "Display name",
+  "plugins.mumu_adapter.game.config.info.name.tip": "Identifies this MuMu installation in Game Management and task settings. Changing it leaves the instance names in MuMu’s multi-instance manager unchanged.",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.label": "Run multiple instances at once",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.tip": "Allows tasks to use different instances at the same time. If your PC struggles to run multiple emulators, turn this off for all affected configurations. Their tasks will take turns. You can still start multiple instances manually.",
+  "plugins.mumu_adapter.game.config.info.path.label": "MuMu Manager path",
+  "plugins.mumu_adapter.game.config.info.path.tip": "Select MuMuManager.exe in your MuMu installation folder. AUTO-MAS uses it to list, start and stop instances and to read and write their settings.",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.label": "Operation timeout",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.unit": "s",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.tip": "Limits how long each step can take, such as running a command or waiting for an instance to start or stop. Increase this if MuMu starts slowly.",
+  "plugins.mumu_adapter.game.config.info.stable_mode.label": "Apply stability settings",
+  "plugins.mumu_adapter.game.config.info.stable_mode.tip": "Disables features such as dynamic frame rate, vertical sync and auto-rotation when a task takes control, and before you start or after you stop an idle instance in Game Management. Turning this off leaves those changes in place.",
+  "plugins.mumu_adapter.game.config.info.config_guard.label": "Restore instance settings",
+  "plugins.mumu_adapter.game.config.info.config_guard.tip": "Restores saved resolution, DPI, CPU and memory settings when a task takes control, and before you start or after you stop an idle instance in Game Management. Settings without a saved value stay unchanged.",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.label": "Stop all instances before startup",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.tip": "Before starting an offline instance, requests a normal shutdown of other instances, then forcibly stops MuMu processes across this PC. This interrupts other tasks. Leave this off when running multiple instances.",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.label": "Force-stop all instances on close",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.tip": "Closing any instance forcibly stops MuMu processes across this PC, even if that instance exited normally. This can interrupt other tasks and cause loss of unsaved data."
 }
