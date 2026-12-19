@@ -24,10 +24,12 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
+from auto_mas_core.services import wait_until_settled
 from auto_mas_core.utils import IS_WINDOWS, ProcessRunner, get_logger
 from auto_mas_core.utils import integrity as platform_integrity
 
 logger = get_logger("MuMu 命令行")
+_SETTINGS_WRITE_TIMEOUT = 30.0
 
 try:
     ADAPTER_VERSION = metadata.version("auto-mas-mumu-adapter")
@@ -186,7 +188,16 @@ class MuMuCli:
     async def run(
         self, stage: str, *args: str, breakaway: bool = False, context: str = ""
     ) -> str:
-        timeout = self.timeout
+        writes_settings = stage in {
+            "disable-keepalive",
+            "write-settings",
+            "restore-settings",
+        }
+        timeout = (
+            min(self.timeout, _SETTINGS_WRITE_TIMEOUT)
+            if writes_settings
+            else self.timeout
+        )
         started_at = time.monotonic()
 
         def detail() -> str:
@@ -195,13 +206,19 @@ class MuMuCli:
             )
 
         try:
-            result = await ProcessRunner.run_process(
+            command = ProcessRunner.run_process(
                 self.path,
                 *args,
                 timeout=timeout,
+                deadline=started_at + timeout if writes_settings else None,
                 if_merge_std=True,
                 breakaway=breakaway,
             )
+            if writes_settings:
+                # 等待本次写入收尾后再传播取消，调用方在此期间仍持有操作锁。
+                result = await wait_until_settled(asyncio.create_task(command))
+            else:
+                result = await command
         except asyncio.CancelledError as error:
             # 宿主 wait_for 超时会把这次取消作为 TimeoutError 的原因。
             if not error.args:

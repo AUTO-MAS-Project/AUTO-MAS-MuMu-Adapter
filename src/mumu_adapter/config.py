@@ -2,13 +2,16 @@
 
 from pathlib import Path
 
-from auto_mas_core import DualKeyCollection, collection
+from auto_mas_core import DualKeyCollection, collection, trigger_field
 from auto_mas_core.devices import ManagedEmulatorDevice, ManagedEmulatorEntry
 from pydantic import Field, field_validator
 
 
 class MuMuDevice(ManagedEmulatorDevice):
-    pass
+    @trigger_field("action.open")
+    async def on_open(self) -> None:
+        """允许取消等待 MuMu 启动，由控制器完成正在写入的设置。"""
+        await super().on_open()
 
 
 class MuMuGame(ManagedEmulatorEntry):

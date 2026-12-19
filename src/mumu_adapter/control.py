@@ -25,6 +25,7 @@ from auto_mas_core.devices import (
     InstanceSettings,
     ManagedEmulatorControl,
 )
+from auto_mas_core.services import run_in_worker
 from auto_mas_core.utils import file_lock, get_logger
 from PIL import Image
 
@@ -366,4 +367,4 @@ class Control(ManagedEmulatorControl[MuMuGame, MuMuDevice]):
             await self._driver.restore_audio()
 
     async def set_block_ad(self, enabled: bool) -> None:
-        await asyncio.to_thread(apply_host_mode, enabled)
+        await run_in_worker(lambda: apply_host_mode(enabled))
