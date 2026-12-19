@@ -22,6 +22,7 @@
 
 import os
 import shutil
+import time
 from pathlib import Path
 
 from auto_mas_core.utils import ProcessRunner, get_logger
@@ -44,9 +45,6 @@ MUMU_LAUNCHER_PACKAGE = "app.lawnchair"
 #: 一条 ``MuMuManager sh`` 最多等多久。它底层的 ``NemuShell.exe`` 连不上管道会**无限重试**，
 #: 见过一次卡死，所以必须带超时；正常一批 pm 命令一两秒就完。
 MUMU_SH_TIMEOUT = 20.0
-
-#: ``MuMuManager sh`` 超时后要顺手清掉的孤儿进程名。
-MUMU_SH_HELPER_IMAGE = "NemuShell.exe"
 
 
 def mumu_component_shell(enabled: bool) -> str:
@@ -133,6 +131,7 @@ async def block_store_overlay(manager: Path, idx: str) -> None:
                 "shell",
                 *args,
                 timeout=10,
+                deadline=time.monotonic() + 10,
                 if_merge_std=True,
                 breakaway=True,
             )
@@ -164,9 +163,8 @@ async def apply_desktop_mode(manager: Path, idx: str, enabled: bool) -> None:
 async def _root_shell(manager: Path, idx: str, command: str) -> str | None:
     """``MuMuManager sh -v N -c``：uid=0 的 root 通道，不需要打开 ``root_permission``。
 
-    它底层的 ``NemuShell.exe`` 连不上实例的命名管道会**无限重试**，所以带短超时；超时后
-    ``ProcessRunner`` 只杀得掉 ``MuMuManager.exe`` 本身，孤儿 ``NemuShell.exe`` 得另外清，
-    不然它会一直占着 CPU 重试。失败返回 ``None``。
+    底层助手连不上实例管道时会无限重试。截止时间覆盖进程创建和执行，
+    超时仅交给宿主回收本次命令的进程树。失败返回 ``None``。
     """
     try:
         result = await ProcessRunner.run_process(
@@ -177,15 +175,15 @@ async def _root_shell(manager: Path, idx: str, command: str) -> str | None:
             "-c",
             command,
             timeout=MUMU_SH_TIMEOUT,
+            deadline=time.monotonic() + MUMU_SH_TIMEOUT,
             if_merge_std=True,
             breakaway=True,
+            kill_tree_on_cancel=True,
         )
     except TimeoutError:
         logger.warning(
-            f"MuMu 实例 {idx} 的 root shell 超过 {MUMU_SH_TIMEOUT:.0f} 秒没有返回，"
-            f"清理残留的 {MUMU_SH_HELPER_IMAGE}"
+            f"MuMu 实例 {idx} 的 root shell 超过 {MUMU_SH_TIMEOUT:.0f} 秒没有返回"
         )
-        await _kill_sh_helpers()
         return None
     except Exception as e:  # noqa: BLE001 - 见 docstring
         logger.warning(f"MuMu 实例 {idx} 的 root shell 执行失败: {e}")
@@ -196,21 +194,6 @@ async def _root_shell(manager: Path, idx: str, command: str) -> str | None:
         )
         return None
     return str(result.stdout or "")
-
-
-async def _kill_sh_helpers() -> None:
-    """清掉超时后留下的 ``NemuShell.exe``。"""
-    try:
-        await ProcessRunner.run_process(
-            "taskkill",
-            "/F",
-            "/IM",
-            MUMU_SH_HELPER_IMAGE,
-            timeout=10,
-            if_merge_std=True,
-        )
-    except Exception as e:  # noqa: BLE001 - 清不掉只记一笔
-        logger.warning(f"清理 {MUMU_SH_HELPER_IMAGE} 失败: {e}")
 
 
 async def _restart_launcher(manager: Path, idx: str) -> None:
@@ -226,6 +209,7 @@ async def _restart_launcher(manager: Path, idx: str) -> None:
             "force-stop",
             MUMU_LAUNCHER_PACKAGE,
             timeout=10,
+            deadline=time.monotonic() + 10,
             if_merge_std=True,
             breakaway=True,
         )
