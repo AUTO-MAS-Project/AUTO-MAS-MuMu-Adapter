@@ -1,3 +1,20 @@
 {
-  "plugins.mumu_adapter.display_name": "MuMu エミュレーター"
+  "plugins.mumu_adapter.display_name": "MuMu エミュレーター",
+  "plugins.mumu_adapter.game.config.info.name.label": "表示名",
+  "plugins.mumu_adapter.game.config.info.name.tip": "ゲーム管理や自動実行の設定で MuMu のインストール先を区別するための名前です。MuMu のマルチインスタンスマネージャー内の名前は変わりません。",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.label": "複数のインスタンスを同時実行",
+  "plugins.mumu_adapter.game.config.info.concurrent_execution.tip": "複数のインスタンスでタスクを同時に実行できます。PC の性能上、複数のエミュレーターを同時に動かせない場合は、対象の設定すべてでオフにしてください。タスクは順番に実行され、手動での同時起動には影響しません。",
+  "plugins.mumu_adapter.game.config.info.path.label": "MuMu 管理ツールのパス",
+  "plugins.mumu_adapter.game.config.info.path.tip": "MuMu のインストール先にある MuMuManager.exe を選択してください。インスタンスの一覧取得、起動、終了、設定の読み書きに使用します。",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.label": "タイムアウト",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.unit": "秒",
+  "plugins.mumu_adapter.game.config.info.max_wait_time.tip": "コマンドの実行やインスタンスの起動・終了待ちなど、各段階の待ち時間の上限です。起動に時間がかかる場合は値を大きくしてください。",
+  "plugins.mumu_adapter.game.config.info.stable_mode.label": "安定動作設定を自動適用",
+  "plugins.mumu_adapter.game.config.info.stable_mode.tip": "タスクがインスタンスを取得したときと、ゲーム管理で空きインスタンスを手動で起動する前・終了した後に、動的フレームレート、垂直同期、自動回転などを無効にします。オフにしても元の設定には戻りません。",
+  "plugins.mumu_adapter.game.config.info.config_guard.label": "インスタンス設定を自動復元",
+  "plugins.mumu_adapter.game.config.info.config_guard.tip": "タスクがインスタンスを取得したときと、ゲーム管理で空きインスタンスを手動で起動する前・終了した後に、解像度、DPI、CPU、メモリの設定を保存済みの値に戻します。未保存の項目は変更しません。",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.label": "起動前に全インスタンスを終了",
+  "plugins.mumu_adapter.game.config.info.force_kill_before_launch.tip": "停止中のインスタンスを起動する前に、ほかのインスタンスに通常の終了を要求し、続いて PC 上の MuMu 関連プロセスを強制終了します。ほかのタスクも中断するため、同時実行時はオフにしてください。",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.label": "終了時に全インスタンスを強制終了",
+  "plugins.mumu_adapter.game.config.info.force_kill_on_close.tip": "どのインスタンスを閉じても、正常終了した場合を含め、PC 上の MuMu 関連プロセスを強制終了します。ほかのタスクが中断し、未保存のデータが失われる可能性があります。"
 }
